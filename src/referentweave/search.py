@@ -4,9 +4,11 @@ from __future__ import annotations
 
 import logging
 import time
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
 from dataclasses import dataclass, field
 from typing import Any
+
+import numpy as np
 
 from .encoders import Embedder, Reranker
 from .store import Store
@@ -21,6 +23,22 @@ def embed_text(body: str, crumbs: str, notes: str) -> str:
     """What the models read. The stored source text stays as it is."""
     out = f"{crumbs}\n{body}" if crumbs else body
     return f"{out}\n\n[Resolved context: {notes}]" if notes else out
+
+
+def chunk_vectors(
+    embed: Callable[[list[str]], np.ndarray], bodies: Sequence[str], crumbs: Sequence[str], notes: Sequence[str]
+) -> np.ndarray:
+    """One unit vector per chunk: halfway between the chunk read alone and read with notes.
+
+    A wrong note can then move a chunk only half as far, and a right one still
+    makes it findable. Measured in bench/retrieval.py.
+    """
+    out = np.array(embed([embed_text(b, c, "") for b, c in zip(bodies, crumbs, strict=True)]), np.float32)
+    noted = [i for i, n in enumerate(notes) if n]
+    if noted:
+        both = out[noted] + embed([embed_text(bodies[i], crumbs[i], notes[i]) for i in noted])
+        out[noted] = both / np.maximum(np.linalg.norm(both, axis=1, keepdims=True), 1e-9)
+    return out
 
 
 def rrf(

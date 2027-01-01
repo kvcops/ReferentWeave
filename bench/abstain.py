@@ -19,7 +19,7 @@ from retrieval import OUT, Cached, clusters_for
 
 from referentweave.config import Settings
 from referentweave.encoders import Embedder, Reranker
-from referentweave.search import embed_text
+from referentweave.search import chunk_vectors, embed_text
 from referentweave.vectors import VectorIndex
 from referentweave.weave import notes, weave
 
@@ -33,12 +33,13 @@ def main() -> None:
     data = ds.squad(args.queries, seed=11)
     for d, c in zip(data.docs, clusters_for(data, cfg.coref_model)[0], strict=True):
         weave(d.text, d.chunks, c, cfg.min_confidence, cfg.max_links)
-    texts = [embed_text(d.text[c.start : c.end], d.title, notes(d.text, c)) for d in data.docs for c in d.chunks]
+    lanes = [(d.text[c.start : c.end], d.title, notes(d.text, c)) for d in data.docs for c in d.chunks]
+    texts = [embed_text(*x) for x in lanes]
     owner = np.array([i for i, d in enumerate(data.docs) for _ in d.chunks])
     embedder = Embedder(cfg.embed_model)
     embed = Cached(embedder)
     index = VectorIndex(embedder.dim)
-    index.add(range(len(texts)), embed(texts))
+    index.add(range(len(texts)), chunk_vectors(embed, *zip(*lanes, strict=True)))
     judge = Reranker(cfg.rerank_model)
     best: list[tuple[float, float]] = []
     for q, v in zip(data.queries, embed([q.text for q in data.queries]), strict=True):

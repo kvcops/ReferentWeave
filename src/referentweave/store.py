@@ -66,6 +66,10 @@ class Conflict(Exception):
     """A document is not in a state that allows the request."""
 
 
+# BM25 weight of source text, woven names, and title + headings. Tuned on NQ only.
+BM25_WEIGHTS = (1.0, 0.3, 0.5)
+
+
 class Store:
     def __init__(self, path: Path) -> None:
         self.path = path
@@ -299,7 +303,11 @@ class Store:
         return np.array([r[0] for r in self._db.execute(q, (json.dumps(list(doc_ids)),))], np.int64)
 
     def keyword(
-        self, query: str, k: int, doc_ids: Sequence[str] | None = None, weights: tuple[float, float, float] = (1, 1, 1)
+        self,
+        query: str,
+        k: int,
+        doc_ids: Sequence[str] | None = None,
+        weights: tuple[float, float, float] = BM25_WEIGHTS,
     ) -> list[tuple[int, float]]:
         match = fts_query(query)
         if not match:

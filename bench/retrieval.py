@@ -23,14 +23,15 @@ import numpy as np
 from referentweave.config import Settings
 from referentweave.coref import CorefModel
 from referentweave.encoders import Embedder, Reranker
-from referentweave.search import embed_text, rrf
-from referentweave.store import fts_query
+from referentweave.search import chunk_vectors, embed_text, rrf
+from referentweave.store import BM25_WEIGHTS, fts_query
 from referentweave.types import Chunk, Mention
 from referentweave.vectors import VectorIndex
 from referentweave.weave import notes, terms, weave
 
 OUT = Path(__file__).parent / "results"
 K = (1, 3, 5, 10)
+SINGLE = ", one vector"  # ablation: notes always in the vector, not averaged
 
 
 def clusters_for(data: ds.Dataset, model: str) -> tuple[list[list[list[Mention]]], float]:
@@ -89,13 +90,15 @@ def systems(data: ds.Dataset) -> dict[str, list[tuple[str, str, str, str]]]:
     raw = [d.text[c.start : c.end] for d, _, c in flat]
     woven = [(terms(d.text, c), notes(d.text, c)) for d, _, c in flat]
     prev = [d.text[d.chunks[i - 1].start : d.chunks[i - 1].end] if i else "" for d, i, _ in flat]
+    both = [(r, t, d.title, n) for r, (t, n), (d, _, _) in zip(raw, woven, flat, strict=True)]
     return {
         "plain": [(r, "", "", "") for r in raw],
         "previous chunk added": [(f"{p}\n\n{r}".strip(), "", "", "") for p, r in zip(prev, raw, strict=True)],
         "in-place replacement": [(replace_in_place(d.text, c), "", "", "") for d, _, c in flat],
         "weave": [(r, t, "", n) for r, (t, n) in zip(raw, woven, strict=True)],
         "title": [(r, "", d.title, "") for r, (d, _, _) in zip(raw, flat, strict=True)],
-        "title + weave": [(r, t, d.title, n) for r, (t, n), (d, _, _) in zip(raw, woven, flat, strict=True)],
+        "title + weave": both,
+        "title + weave" + SINGLE: both,
     }
 
 
@@ -157,7 +160,12 @@ def main() -> None:
     per_query, fused_by, lanes_by = {}, {}, {}
     for name, lanes in systems(data).items():
         index = VectorIndex(embedder.dim)
-        index.add(range(n_chunks), embed([embed_text(b, c, n) for b, _, c, n in lanes]))
+        bodies, _, crumbs, note = zip(*lanes, strict=True)
+        if name.endswith(SINGLE):
+            vectors = embed([embed_text(*x) for x in zip(bodies, crumbs, note, strict=True)])
+        else:
+            vectors = chunk_vectors(embed, bodies, crumbs, note)
+        index.add(range(n_chunks), vectors)
         db = sqlite3.connect(":memory:")
         db.execute(
             "CREATE VIRTUAL TABLE fts USING fts5(body,woven,crumbs,tokenize='porter unicode61 remove_diacritics 2')"
@@ -168,8 +176,8 @@ def main() -> None:
         for q, v, g in zip(data.queries, qv, gold, strict=True):
             dense = [i for i, _ in index.search(v, cfg.candidates)]
             kw = [r[0] for r in db.execute(
-                "SELECT rowid FROM fts WHERE fts MATCH ? ORDER BY bm25(fts), rowid LIMIT ?",
-                (fts_query(q.text), cfg.candidates))]  # fmt: skip
+                "SELECT rowid FROM fts WHERE fts MATCH ? ORDER BY bm25(fts,?,?,?), rowid LIMIT ?",
+                (fts_query(q.text), *BM25_WEIGHTS, cfg.candidates))]  # fmt: skip
             fused = [i for i, _ in rrf([dense, kw], cfg.rrf_k)]
             fused_all.append(fused)
             for mode, ranked in (("dense", dense), ("keyword", kw), ("hybrid", fused)):

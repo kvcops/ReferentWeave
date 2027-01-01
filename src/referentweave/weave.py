@@ -138,7 +138,8 @@ def _representative(
             nouns.append((a, b, m.confidence, size))
     if names:
         # How often each name's words recur guards against one odd long mention.
-        freq = Counter(w for a, b, _, _ in names for w in _content(text, a, b))
+        # Sorted, because set order changes from run to run and would change ties.
+        freq = Counter(w for a, b, _, _ in sorted(names) for w in sorted(_content(text, a, b)))
         top = freq.most_common(1)[0][0]
         pool = [n for n in names if top in _content(text, n[0], n[1])]
         a, b, c, _ = max(pool, key=lambda n: (n[3], -n[0]))

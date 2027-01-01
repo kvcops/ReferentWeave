@@ -61,7 +61,7 @@ class Settings(BaseSettings):
     def fingerprint(self) -> str:
         """Changes whenever stored chunks or vectors would no longer match the settings."""
         parts = [
-            "v2", self.embed_model, self.resolver,
+            "v3", self.embed_model, self.resolver,
             {"neural": self.coref_model, "llm": self.llm_model, "off": ""}[self.resolver],
             self.chunk_chars, self.min_confidence, self.max_links,
         ]  # fmt: skip

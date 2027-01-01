@@ -119,3 +119,26 @@ def test_later_description_does_not_explain_an_earlier_phrase():
         "",
         "it = an old steel plant near town",
     ]
+
+
+def test_same_notes_in_every_process():
+    """Python shuffles set order per process. Ties must not depend on it."""
+    import os
+    import subprocess
+    import sys
+
+    code = (
+        "from referentweave.weave import weave, notes\n"
+        "from referentweave.types import Chunk, Mention\n"
+        "t='Alpha Beta met Gamma Delta and Epsilon Zeta.\\n\\nIt left.'\n"
+        "c=Chunk(t.index('It'), len(t))\n"
+        "ms=[Mention(t.index(n), t.index(n)+len(n)) for n in ('Alpha Beta','Gamma Delta','Epsilon Zeta','It')]\n"
+        "weave(t,[Chunk(0,44),c],[ms]); print(notes(t,c))"
+    )
+    runs = {
+        subprocess.run(
+            [sys.executable, "-c", code], env={**os.environ, "PYTHONHASHSEED": str(i)}, capture_output=True, text=True
+        ).stdout
+        for i in range(6)
+    }
+    assert len(runs) == 1 and "It = " in runs.pop()

@@ -20,7 +20,7 @@ from .chunk import chunk
 from .config import Settings
 from .llm import LLM, LLMError, LLMResolver
 from .parse import ParseError, parse
-from .search import Result, Searcher, embed_text
+from .search import Result, Searcher, chunk_vectors
 from .store import Conflict, Store
 from .vectors import VectorIndex
 
@@ -237,14 +237,15 @@ class Engine:
             crumbs = [wv.breadcrumb(text, c, parsed.title) for c in chunks]
             notes = [wv.notes(text, c) for c in chunks]
             terms = [wv.terms(text, c) for c in chunks]
-            inputs = [embed_text(text[c.start : c.end], a, b) for c, a, b in zip(chunks, crumbs, notes, strict=True)]
+            bodies = [text[c.start : c.end] for c in chunks]
             import numpy as np
 
             parts = []
             with timed("embed"):
-                for i in range(0, len(inputs), 64):
-                    parts.append(self.embedder.documents(inputs[i : i + 64]))
-                    report(0.5 + 0.48 * min(1.0, (i + 64) / len(inputs)))
+                for i in range(0, len(bodies), 64):
+                    part = slice(i, i + 64)
+                    parts.append(chunk_vectors(self.embedder.documents, bodies[part], crumbs[part], notes[part]))
+                    report(0.5 + 0.48 * min(1.0, (i + 64) / len(bodies)))
             vectors = np.concatenate(parts) if parts else np.empty((0, self.embedder.dim), np.float32)
             with self._index_lock:
                 self._check(doc_id)

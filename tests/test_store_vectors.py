@@ -196,3 +196,22 @@ def test_gate_lets_questions_pass_waiting_ingestion():
         started.wait(0.05)
     [t.join(5) for t in ts]
     assert order == ["question", "ingest"]
+
+
+def test_chunk_vectors_average_only_chunks_with_notes():
+    from referentweave.search import chunk_vectors
+
+    table = {"a": [1, 0], "b": [0, 1], "T\na": [1, 0]}
+    calls = []
+
+    def embed(texts):
+        calls.append(list(texts))
+        return np.array([table.get(t, [0, 1]) for t in texts], np.float32)
+
+    out = chunk_vectors(embed, ["a", "b"], ["T", ""], ["It = x", ""])
+    assert np.allclose(out, [[2**-0.5, 2**-0.5], [0, 1]])
+    assert len(calls[1]) == 1  # the chunk without notes is not embedded twice
+    opposite = chunk_vectors(
+        lambda t: np.array([[1, 0]] if "[R" not in t[0] else [[-1, 0]], np.float32), ["a"], [""], ["n"]
+    )
+    assert np.isfinite(opposite).all()
