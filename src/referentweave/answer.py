@@ -89,11 +89,13 @@ def extract(
         ).tolist()
     else:
         scores = [-float(i) for i in range(len(spans))]
+    # "It is used in three ways:" promises an answer but does not hold one.
+    scores = [x - 2.0 * s["text"][a:b].endswith(":") for x, (s, a, b) in zip(scores, spans, strict=True)]
     order = sorted(range(len(spans)), key=lambda i: (-scores[i], i))
     best = scores[order[0]]
     quotes = []
     for i in order[:3]:
-        if quotes and (reranker is None or scores[i] < best - 1.5):
+        if quotes and (reranker is None or scores[i] < best - 1.0):
             break
         s, a, b = spans[i]
         quotes.append({"n": s["n"], "start": s["start"] + a, "end": s["start"] + b, "text": s["text"][a:b]})

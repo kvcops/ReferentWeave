@@ -101,3 +101,21 @@ def test_every_note_is_a_quote_from_the_source():
     weave(t, [Chunk(0, 25), c], [[Mention(0, 15), Mention(27, 29)]])
     assert all(line in t for line in terms(t, c).split("\n"))
     assert t[c.start : c.end] == "It broke."
+
+
+def test_capitalised_topic_word_is_a_name_even_if_also_written_small():
+    t = (
+        "We propose the Transformer, a new model. Here the Transformer is fast, and the Transformer is small.\n\n"
+        "The Transformer uses attention.\n\nWe trained a 4-layer transformer with many heads."
+    )
+    cluster = [("the Transformer", 0), ("The Transformer", 0), ("a 4-layer transformer with many heads", 0)]
+    assert setup(t, cluster) == ["", "", ""]
+
+
+def test_later_description_does_not_explain_an_earlier_phrase():
+    t = "the plant closed.\n\nan old steel plant near town burned.\n\nit was sold."
+    assert setup(t, ["the plant", "an old steel plant near town", "it"]) == [
+        "",
+        "",
+        "it = an old steel plant near town",
+    ]

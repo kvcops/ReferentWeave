@@ -20,6 +20,7 @@ def client_for():
         e.llm = llm
         c = TestClient(create_app(cfg, e), **kw)
         c.__enter__()
+        assert e.wait_ready(5)
         open_clients.append(c)
         c.engine = e
         return c
@@ -150,7 +151,6 @@ def test_token_guards_everything_but_health(client_for, cfg):
 
 def test_not_ready_is_503(client_for, cfg):
     c = client_for(cfg)
-    c.engine.wait_ready(5)
     c.engine.searcher = None
     r = c.post("/api/ask", json={"query": "x"})
     assert r.status_code == 503 and r.headers["retry-after"]

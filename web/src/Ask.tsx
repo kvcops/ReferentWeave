@@ -3,6 +3,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { ask } from "./api";
 import { PassageText } from "./Passage";
 import { citations, type Mark, threadOf } from "./segments";
+import { Thread } from "./thread";
 import type { Done, Found, Source, Status } from "./types";
 
 interface Turn {
@@ -160,6 +161,7 @@ export function Ask({ status, readyDocs, scope, onShow }: Props) {
 }
 
 function Intro() {
+  const box = useRef<HTMLElement>(null);
   return (
     <div className="pt-[8vh]">
       <h1 className="max-w-[20ch] text-4xl leading-[1.15] font-semibold tracking-tight text-balance">
@@ -170,25 +172,11 @@ function Intro() {
         to the place it was named, and never changes your text.
       </p>
       <figure
+        ref={box}
         className="relative mt-10 rounded-xl bg-sheet px-6 py-6 font-read text-xl leading-relaxed"
         aria-label="Example"
       >
-        <svg
-          aria-hidden
-          viewBox="0 0 20 100"
-          preserveAspectRatio="none"
-          className="thread-1 absolute top-[3.2rem] bottom-[3.4rem] left-3 w-4"
-        >
-          <path
-            className="pull"
-            d="M20 0 H8 Q2 0 2 8 V92 Q2 100 8 100 H20"
-            pathLength={1}
-            fill="none"
-            stroke="var(--thread)"
-            strokeWidth={2}
-            vectorEffect="non-scaling-stroke"
-          />
-        </svg>
+        <Thread box={box} from=".ref" to=".ant" colour={1} />
         <p className="pl-4">
           <span className="thread-1 ant lit">Project Odyssey</span> was launched by the aerospace division in
           January.
@@ -327,8 +315,8 @@ function SourceCard({ source: s, cited, onShow }: { source: Source; cited: boole
         <ul className="mt-3 space-y-1 border-t border-rule pt-3 text-sm">
           {s.links.map((l) => (
             <li key={`${l.ref_start}-${l.ant_start}`} className={`thread-${threadOf(l)} break-words`}>
-              {l.kind === "table_header" ? "Table columns" : <span className="ref">{l.ref}</span>}
-              <span className="text-soft"> is </span>
+              {l.kind === "table_header" ? "This table" : <span className="ref">{l.ref}</span>}
+              <span className="text-soft"> refers to </span>
               {l.ant}
             </li>
           ))}

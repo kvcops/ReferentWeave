@@ -1,9 +1,10 @@
 import { X } from "lucide-react";
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { getDocument } from "./api";
 import { IconButton } from "./Library";
 import { linkKey, PassageText } from "./Passage";
 import { type Mark, threadOf } from "./segments";
+import { Thread } from "./thread";
 import type { FullDoc, Link } from "./types";
 
 interface Props {
@@ -18,7 +19,7 @@ export function Reader({ id, revision, target, onClose }: Props) {
   const [doc, setDoc] = useState<FullDoc | null>(null);
   const [error, setError] = useState("");
   const [active, setActive] = useState<Link | null>(null);
-  const [path, setPath] = useState("");
+  const [away, setAway] = useState(false);
   const scroller = useRef<HTMLDivElement>(null);
   const sheet = useRef<HTMLDivElement>(null);
 
@@ -60,41 +61,22 @@ export function Reader({ id, revision, target, onClose }: Props) {
     if (p) document.getElementById(`p${p.id}`)?.scrollIntoView({ block: "center" });
   }, [doc, target]);
 
-  const draw = useCallback(() => {
-    const box = sheet.current;
-    if (!box || !active) return setPath("");
-    const from = box.querySelector(`[data-ref="${linkKey(active)}"]`);
-    const to = box.querySelector(`[data-ant="${active.ant_start}"]`);
-    if (!from || !to) return setPath("");
-    const o = box.getBoundingClientRect();
-    const a = from.getClientRects()[0] ?? from.getBoundingClientRect();
-    const b = to.getClientRects()[0] ?? to.getBoundingClientRect();
-    const [x1, y1, x2, y2] = [a.left - o.left, a.bottom - o.top + 1, b.left - o.left, b.bottom - o.top + 1];
-    // Leave the word, run up the margin, arrive at the name.
-    const m = 12;
-    const r = Math.min(14, Math.abs(y1 - y2) / 2);
-    const s = Math.sign(y2 - y1) || -1;
-    setPath(
-      `M${x1} ${y1} H${m + r} Q${m} ${y1} ${m} ${y1 + s * r} V${y2 - s * r} Q${m} ${y2} ${m + r} ${y2} H${x2}`,
-    );
-  }, [active]);
-
-  useLayoutEffect(draw, [draw]);
-  useEffect(() => {
-    if (!sheet.current) return;
-    const ro = new ResizeObserver(draw);
-    ro.observe(sheet.current);
-    return () => ro.disconnect();
-  }, [draw]);
-
   useEffect(() => {
     const key = (e: KeyboardEvent) => e.key === "Escape" && setActive(null);
     addEventListener("keydown", key);
     return () => removeEventListener("keydown", key);
   }, []);
 
-  const jump = (start: number) =>
-    sheet.current?.querySelector(`[data-ant="${start}"]`)?.scrollIntoView({ block: "center" });
+  const pick = (l: Link) => {
+    setAway(false);
+    setActive((cur) => (cur && linkKey(cur) === linkKey(l) ? null : l));
+  };
+  /** Go to where the thing was named, and back again. */
+  const jump = (l: Link) => {
+    const spot = away ? `[data-ref="${linkKey(l)}"]` : `[data-ant="${l.ant_start}"]`;
+    sheet.current?.querySelector(spot)?.scrollIntoView({ block: "center" });
+    setAway(!away);
+  };
 
   return (
     <section aria-label="Document" className="flex h-full min-h-0 flex-col bg-sheet">
@@ -109,21 +91,13 @@ export function Reader({ id, revision, target, onClose }: Props) {
       <div ref={scroller} className="min-h-0 flex-1 overflow-y-auto">
         {error && <p className="p-5 text-bad">{error}</p>}
         <div ref={sheet} className="relative mx-auto max-w-[44rem] py-6 pr-5 pl-10">
-          {path && active && (
-            <svg
-              aria-hidden
-              className={`thread-${threadOf(active)} pointer-events-none absolute inset-0 size-full`}
-            >
-              <path
-                key={linkKey(active)}
-                className="pull"
-                d={path}
-                pathLength={1}
-                fill="none"
-                stroke="var(--thread)"
-                strokeWidth={2}
-              />
-            </svg>
+          {active && (
+            <Thread
+              box={sheet}
+              from={`[data-ref="${linkKey(active)}"]`}
+              to={`[data-ant="${active.ant_start}"]`}
+              colour={threadOf(active)}
+            />
           )}
           {doc?.passages.map((p, i) => (
             <div
@@ -139,7 +113,7 @@ export function Reader({ id, revision, target, onClose }: Props) {
                 base={p.start}
                 marks={marks[i] ?? []}
                 active={active}
-                onLink={(l) => setActive((cur) => (cur && linkKey(cur) === linkKey(l) ? null : l))}
+                onLink={pick}
               />
             </div>
           ))}
@@ -161,9 +135,9 @@ export function Reader({ id, revision, target, onClose }: Props) {
           <button
             type="button"
             className="shrink-0 text-sm font-semibold text-dye"
-            onClick={() => jump(active.ant_start)}
+            onClick={() => jump(active)}
           >
-            Show where
+            {away ? "Back to reference" : "Show where"}
           </button>
         </div>
       )}

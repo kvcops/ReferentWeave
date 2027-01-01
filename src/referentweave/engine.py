@@ -93,7 +93,10 @@ class Engine:
         while not self._stop.is_set():
             doc_id = self._queue.get()
             if doc_id is not None and not self._stop.is_set():
-                self._process(doc_id)
+                try:
+                    self._process(doc_id)
+                except Exception:  # for example a full disk while writing the failure
+                    log.exception("worker error on %s", doc_id)
 
     def _load(self) -> None:
         from .encoders import Embedder, Reranker
@@ -110,17 +113,19 @@ class Engine:
         elif self.resolver is None and c.resolver == "llm":
             assert self.llm
             self.resolver = LLMResolver(self.llm)
-        waiting = self.store.recover(c.fingerprint)
+        self.store.recover(c.fingerprint)
         index = VectorIndex(self.embedder.dim)
         index.add(*self.store.vectors(self.embedder.dim))
         self.index = index
         self.searcher = Searcher(
             self.store, index, self.embedder, self.reranker, c.candidates, c.rerank_top, c.rrf_k
         )  # fmt: skip
-        for doc_id in waiting:
-            self._queue.put(doc_id)
         self.state, self.state_error = "ready", ""
         self._ready.set()
+        # Scan after the flag: an upload that arrived during loading is either seen
+        # here or queued by submit(). Seen twice is fine, the second run stops at once.
+        for doc_id in self.store.waiting():
+            self._queue.put(doc_id)
         self._touch()
 
     def _touch(self) -> None:
@@ -237,9 +242,9 @@ class Engine:
 
             parts = []
             with timed("embed"):
-                for i in range(0, len(inputs), 32):
-                    parts.append(self.embedder.documents(inputs[i : i + 32]))
-                    report(0.5 + 0.48 * min(1.0, (i + 32) / len(inputs)))
+                for i in range(0, len(inputs), 64):
+                    parts.append(self.embedder.documents(inputs[i : i + 64]))
+                    report(0.5 + 0.48 * min(1.0, (i + 64) / len(inputs)))
             vectors = np.concatenate(parts) if parts else np.empty((0, self.embedder.dim), np.float32)
             with self._index_lock:
                 self._check(doc_id)

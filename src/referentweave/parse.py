@@ -315,7 +315,7 @@ def _reflow(page: str) -> list[tuple[str, str]]:
             continue
         following = next((x for x in lines[i + 1 :] if x), "")
         short = len(line) < 90 and line[-1] not in ".,;:" and len(line.split()) <= 12
-        loud = line.isupper() and len(line) > 3 and any(c.isalpha() for c in line)
+        loud = line.isupper() and sum(c.isalpha() for c in line) >= 4 and not re.search(r"[<>=@|{}\\]", line)
         if (
             short and (_SECTION.match(line) or loud) and (not cur or cur[-1] in ".!?:")
             and (not following or not following[0].islower())

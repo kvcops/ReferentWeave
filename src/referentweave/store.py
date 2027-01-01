@@ -39,7 +39,8 @@ _SCHEMA = """
 CREATE TABLE documents(
   id TEXT PRIMARY KEY, name TEXT NOT NULL, sha256 TEXT NOT NULL UNIQUE, size INTEGER NOT NULL,
   status TEXT NOT NULL, progress REAL NOT NULL DEFAULT 0, error TEXT, title TEXT NOT NULL DEFAULT '',
-  pages INTEGER, text TEXT, blocks TEXT, warnings TEXT NOT NULL DEFAULT '[]', timings TEXT NOT NULL DEFAULT '{}',
+  pages INTEGER, chars INTEGER, chunks INTEGER NOT NULL DEFAULT 0, links INTEGER NOT NULL DEFAULT 0,
+  text TEXT, blocks TEXT, warnings TEXT NOT NULL DEFAULT '[]', timings TEXT NOT NULL DEFAULT '{}',
   fingerprint TEXT, source BLOB, created_at REAL NOT NULL, updated_at REAL NOT NULL);
 CREATE INDEX documents_status ON documents(status, created_at);
 CREATE TABLE chunks(
@@ -154,8 +155,16 @@ class Store:
         blocks = json.dumps([[b.kind, b.start, b.end, b.level, b.page] for b in parsed.blocks])
         with self._tx() as db:
             db.execute(
-                "UPDATE documents SET text=?, blocks=?, title=?, pages=?, warnings=? WHERE id=?",
-                (parsed.text, blocks, parsed.title, parsed.pages, json.dumps(parsed.warnings), doc_id),
+                "UPDATE documents SET text=?, chars=?, blocks=?, title=?, pages=?, warnings=? WHERE id=?",
+                (
+                    parsed.text,
+                    len(parsed.text),
+                    blocks,
+                    parsed.title,
+                    parsed.pages,
+                    json.dumps(parsed.warnings),
+                    doc_id,
+                ),
             )
 
     def load_parsed(self, doc_id: str) -> Parsed | None:
@@ -209,8 +218,8 @@ class Store:
                 )
             db.execute(
                 "UPDATE documents SET status='ready', progress=1, error=NULL, source=NULL, fingerprint=?, timings=?, "
-                "updated_at=? WHERE id=?",
-                (fingerprint, json.dumps(timings), time.time(), doc_id),
+                "updated_at=?, chunks=?, links=? WHERE id=?",
+                (fingerprint, json.dumps(timings), time.time(), len(new), sum(len(c.links) for c in chunks), doc_id),
             )
         return new, old
 
@@ -219,6 +228,7 @@ class Store:
         ids = [r[0] for r in db.execute("SELECT id FROM chunks WHERE doc_id=?", (doc_id,))]
         db.executemany("DELETE FROM fts WHERE rowid=?", [(i,) for i in ids])
         db.execute("DELETE FROM chunks WHERE doc_id=?", (doc_id,))
+        db.execute("UPDATE documents SET chunks=0, links=0 WHERE id=?", (doc_id,))
         return ids
 
     def delete(self, doc_id: str) -> list[int] | None:
@@ -246,13 +256,13 @@ class Store:
             ).fetchall()
             for r in stale:
                 self._drop_chunks(db, r["id"])
-            return [r[0] for r in db.execute("SELECT id FROM documents WHERE status='queued' ORDER BY created_at")]
+        return self.waiting()
 
-    _DOC = (
-        "id,name,size,status,progress,error,title,pages,warnings,timings,created_at,updated_at,"
-        "length(text) AS chars,(SELECT count(*) FROM chunks c WHERE c.doc_id=documents.id) AS chunks,"
-        "(SELECT count(*) FROM links l JOIN chunks c ON c.id=l.chunk_id WHERE c.doc_id=documents.id) AS links"
-    )
+    def waiting(self) -> list[str]:
+        q = "SELECT id FROM documents WHERE status='queued' ORDER BY created_at"
+        return [r[0] for r in self._db.execute(q)]
+
+    _DOC = "id,name,size,status,progress,error,title,pages,warnings,timings,created_at,updated_at,chars,chunks,links"
 
     @staticmethod
     def _doc(r: sqlite3.Row) -> dict[str, Any]:
@@ -307,24 +317,31 @@ class Store:
     def chunks(self, ids: Sequence[int]) -> dict[int, dict[str, Any]]:
         """Chunks with source text and links. Ids deleted meanwhile are simply absent."""
         key = json.dumps([int(i) for i in ids])
-        rows = self._db.execute(
-            "SELECT c.id,c.doc_id,c.ord,c.start,c.end,c.page,c.kind,c.crumbs,c.notes,d.name AS doc_name,"
-            "substr(d.text,c.start+1,c.end-c.start) AS text FROM chunks c JOIN documents d ON d.id=c.doc_id "
-            "WHERE c.id IN (SELECT value FROM json_each(?))",
-            (key,),
-        )
-        out: dict[int, dict[str, Any]] = {r["id"]: {**dict(r), "links": []} for r in rows}
-        for r in self._db.execute(
-            "SELECT l.*, substr(d.text,l.ref_start+1,l.ref_end-l.ref_start) AS ref,"
-            "substr(d.text,l.ant_start+1,l.ant_end-l.ant_start) AS ant "
-            "FROM links l JOIN chunks c ON c.id=l.chunk_id JOIN documents d ON d.id=c.doc_id "
-            "WHERE l.chunk_id IN (SELECT value FROM json_each(?)) ORDER BY l.rowid",
-            (key,),
-        ):
-            if r["chunk_id"] in out:
-                link = dict(r)
+        pick = "(SELECT value FROM json_each(?))"
+        db = self._db
+        db.execute("BEGIN")  # one snapshot, so offsets and text always belong together
+        try:
+            rows = db.execute(
+                "SELECT c.id,c.doc_id,c.ord,c.start,c.end,c.page,c.kind,c.crumbs,c.notes,d.name AS doc_name "
+                f"FROM chunks c JOIN documents d ON d.id=c.doc_id WHERE c.id IN {pick}",
+                (key,),
+            ).fetchall()
+            links = db.execute(f"SELECT * FROM links WHERE chunk_id IN {pick} ORDER BY rowid", (key,)).fetchall()
+            # Slicing in Python reads each document once; substr() would rescan it per chunk.
+            texts = {i: self.text(i) or "" for i in {r["doc_id"] for r in rows}}
+        finally:
+            db.execute("COMMIT")
+        out: dict[int, dict[str, Any]] = {}
+        for r in rows:
+            out[r["id"]] = {**dict(r), "text": texts[r["doc_id"]][r["start"] : r["end"]], "links": []}
+        for r in links:
+            chunk = out.get(r["chunk_id"])
+            if chunk is not None:
+                text, link = texts[chunk["doc_id"]], dict(r)
                 del link["chunk_id"]
-                out[r["chunk_id"]]["links"].append(link)
+                link["ref"] = text[r["ref_start"] : r["ref_end"]]
+                link["ant"] = text[r["ant_start"] : r["ant_end"]]
+                chunk["links"].append(link)
         return out
 
     def doc_chunks(self, doc_id: str) -> list[dict[str, Any]]:

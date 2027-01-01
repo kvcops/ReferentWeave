@@ -183,3 +183,32 @@ def test_search_while_documents_come_and_go(engine):
     t.join()
     assert not errors
     assert len(engine.index) == sum(d["chunks"] for d in engine.store.documents()) == 6
+
+
+def test_upload_during_model_loading_is_never_lost(make_engine):
+    e = make_engine()
+    real = e.store.recover
+
+    def slow_recover(fp):
+        found = real(fp)
+        e.submit("late.md", DOC)  # arrives after the scan, before "ready"
+        return found
+
+    e.store.recover = slow_recover
+    e.start()
+    until(lambda: (d := e.store.documents()) and d[0]["status"] == "ready")
+
+
+def test_worker_survives_a_storage_error(engine, finished):
+    real, calls = engine.store.move, []
+
+    def broken(doc_id, to, error=None):
+        if to in ("parsing", "failed") and len(calls) < 2:
+            calls.append(to)
+            raise OSError("disk full")
+        return real(doc_id, to, error)
+
+    engine.store.move = broken
+    engine.submit("a.md", DOC)
+    until(lambda: len(calls) == 2)
+    finished(engine.submit("b.md", b"Second file.")[0])

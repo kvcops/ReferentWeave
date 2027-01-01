@@ -24,11 +24,14 @@ class Embedder:
         self.dim = int(self.model.get_embedding_dimension() or 0)
 
     def documents(self, texts: Sequence[str], batch_size: int = 16) -> np.ndarray:
-        out = []
-        for i in range(0, len(texts), batch_size):
+        out = np.empty((len(texts), self.dim), dtype=np.float32)
+        # Similar lengths together: less padding, less wasted work.
+        order = sorted(range(len(texts)), key=lambda i: len(texts[i]))
+        for i in range(0, len(order), batch_size):
+            part = order[i : i + batch_size]
             with COMPUTE.background():
-                out.append(self._encode(texts[i : i + batch_size]))
-        return np.concatenate(out) if out else np.empty((0, self.dim), dtype=np.float32)
+                out[part] = self._encode([texts[j] for j in part])
+        return out
 
     def query(self, text: str) -> np.ndarray:
         with COMPUTE.urgent():

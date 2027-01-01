@@ -73,8 +73,14 @@ class _Namer:
 
     def __init__(self, text: str) -> None:
         self.text = text
-        # Words that also occur in lower case are not names ("Growth slowed ...").
-        self.lower = {m.group() for m in re.finditer(r"\b[a-z][a-z0-9]+\b", text)}
+        # "Growth slowed" is no name, "the Transformer" is: compare how often a word
+        # is written small with how often it is capitalised in mid-sentence.
+        self.small = Counter(re.findall(r"\b[a-z][a-z0-9]+\b", text))
+        self.big = Counter(w.lower() for w in re.findall(r"(?<=[a-z0-9,] )[A-Z]\w+", text))
+
+    def _firm(self, word: str) -> bool:
+        low = word.lower()
+        return sum(map(str.isupper, word)) > 1 or self.small[low] == 0 or self.big[low] > self.small[low]
 
     def kind(self, a: int, b: int) -> str:
         t = self.text
@@ -88,8 +94,7 @@ class _Namer:
         if not body:
             return "pronoun" if low[0] in PRONOUNS else "skip"
         names = [w for w in body if any(c.isupper() for c in w)]
-        firm = [w for w in names if w.lower() not in self.lower or sum(map(str.isupper, w)) > 1]
-        if firm or len(names) >= 2:
+        if any(map(self._firm, names)) or len(names) >= 2:
             return "name"
         if all(not w[0].isalpha() for w in body):
             return "skip"  # bare numbers, dates, symbols
@@ -140,7 +145,8 @@ def _representative(
         return a, b, c, "name"
     nouns = [n for n in nouns if n[3] >= 2]
     if nouns:
-        a, b, c, _ = max(nouns, key=lambda n: (min(n[3], 6), -n[0]))
+        # Without a name, the first full description is where the thing was introduced.
+        a, b, c, _ = min(nouns)
         return a, b, c, "noun"
     return None
 
@@ -183,7 +189,7 @@ def weave(
         rep = _representative(text, cluster, namer, min_confidence)
         if rep is None:
             continue
-        ra, rb, rc, _ = rep
+        ra, rb, rc, rep_kind = rep
         rep_words = _content(text, ra, rb)
         per_chunk: dict[int, list[Mention]] = {}
         for m in cluster:
@@ -197,6 +203,8 @@ def weave(
             usable = []
             for m in members:
                 kind = namer.kind(m.start, m.end)
+                if rep_kind == "noun" and ra >= m.start:
+                    continue  # a later description does not explain an earlier phrase
                 if (
                     m.confidence >= min_confidence
                     and kind != "skip"
