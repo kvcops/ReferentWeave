@@ -19,7 +19,7 @@
     {
       "threshold": 5.0,
       "answers_kept": 98.3,
-      "missing_detected": 78.3
+      "missing_detected": 80.0
     },
     {
       "threshold": 6.0,
@@ -37,6 +37,6 @@
       "missing_detected": 100.0
     }
   ],
-  "median_present": 10.45,
+  "median_present": 10.46,
   "median_absent": 3.92
 }

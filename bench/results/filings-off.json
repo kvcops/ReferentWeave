@@ -2,13 +2,13 @@
   "filings": 12,
   "failed": 0,
   "pages": 1308,
-  "passages": 5861,
+  "passages": 5859,
   "notes": 0,
   "questions": 44,
   "resolver": "off",
   "pages_per_second": 5.9,
   "first_hit_from_right_filing": 88.6,
-  "median_search_ms": 800,
+  "median_search_ms": 830,
   "page_found": {
     "all filings, no reranker": {
       "R@1": 15.9,

@@ -2,7 +2,7 @@
   "dataset": "QASPER (research papers)",
   "documents": 50,
   "chunks": 1757,
-  "chunks_with_notes": 609,
+  "chunks_with_notes": 603,
   "questions": 147,
   "questions_with_noted_answer": 68,
   "systems": {
@@ -24,18 +24,18 @@
     },
     "text + notes": {
       "all": {
-        "R@1": 32.7,
+        "R@1": 33.3,
         "R@3": 62.6,
         "R@5": 71.4,
         "R@10": 87.1,
-        "MRR@10": 50.1
+        "MRR@10": 50.5
       },
       "noted": {
-        "R@1": 32.4,
+        "R@1": 33.8,
         "R@3": 64.7,
         "R@5": 75.0,
         "R@10": 89.7,
-        "MRR@10": 50.8
+        "MRR@10": 51.6
       }
     },
     "text + title and headings": {
@@ -74,16 +74,16 @@
   "ci95": {
     "text + notes vs text": {
       "R@1": [
-        -0.7,
-        5.4
+        0.0,
+        6.1
       ],
       "R@3": [
         -2.0,
         2.0
       ],
       "MRR@10": [
-        -0.3,
-        3.2
+        -0.0,
+        3.6
       ]
     },
     "text + title, headings, notes (default) vs text + title and headings": {

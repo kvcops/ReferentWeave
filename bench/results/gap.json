@@ -1,7 +1,7 @@
 {
   "development": {
     "examples": 2000,
-    "seconds": 100.2,
+    "seconds": 47.0,
     "scores": [
       {
         "threshold": 0.0,
@@ -24,14 +24,14 @@
       {
         "threshold": 0.7,
         "precision": 92.2,
-        "recall": 77.1,
+        "recall": 77.2,
         "f1": 84.0
       },
       {
         "threshold": 0.8,
         "precision": 92.4,
-        "recall": 75.9,
-        "f1": 83.3
+        "recall": 76.1,
+        "f1": 83.5
       },
       {
         "threshold": 0.9,
@@ -49,7 +49,7 @@
   },
   "test": {
     "examples": 2000,
-    "seconds": 107.1,
+    "seconds": 48.9,
     "scores": [
       {
         "threshold": 0.0,
@@ -66,20 +66,20 @@
       {
         "threshold": 0.6,
         "precision": 90.0,
-        "recall": 78.2,
+        "recall": 78.3,
         "f1": 83.7
       },
       {
         "threshold": 0.7,
         "precision": 90.6,
-        "recall": 77.6,
+        "recall": 77.5,
         "f1": 83.6
       },
       {
         "threshold": 0.8,
         "precision": 91.2,
-        "recall": 76.3,
-        "f1": 83.1
+        "recall": 76.2,
+        "f1": 83.0
       },
       {
         "threshold": 0.9,
