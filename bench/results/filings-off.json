@@ -1,0 +1,35 @@
+{
+  "filings": 12,
+  "failed": 0,
+  "pages": 1308,
+  "passages": 5859,
+  "notes": 0,
+  "questions": 44,
+  "resolver": "off",
+  "pages_per_second": 5.9,
+  "first_hit_from_right_filing": 88.6,
+  "median_search_ms": 830,
+  "page_found": {
+    "all filings, no reranker": {
+      "R@1": 15.9,
+      "R@3": 27.3,
+      "R@5": 34.1,
+      "R@10": 54.5,
+      "MRR@10": 24.2
+    },
+    "all filings": {
+      "R@1": 22.7,
+      "R@3": 47.7,
+      "R@5": 52.3,
+      "R@10": 61.4,
+      "MRR@10": 36.0
+    },
+    "right filing chosen": {
+      "R@1": 20.5,
+      "R@3": 52.3,
+      "R@5": 59.1,
+      "R@10": 68.2,
+      "MRR@10": 36.6
+    }
+  }
+}

@@ -1,0 +1,20 @@
+[
+  {
+    "vectors": 20000,
+    "exact_ms_p50": 0.44,
+    "turbovec_ms_p50": 1.77,
+    "turbovec_recall": 1.0
+  },
+  {
+    "vectors": 100000,
+    "exact_ms_p50": 3.65,
+    "turbovec_ms_p50": 2.68,
+    "turbovec_recall": 1.0
+  },
+  {
+    "vectors": 300000,
+    "exact_ms_p50": 11.44,
+    "turbovec_ms_p50": 4.56,
+    "turbovec_recall": 1.0
+  }
+]

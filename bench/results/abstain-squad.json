@@ -1,0 +1,42 @@
+{
+  "test_questions": 60,
+  "chosen": {
+    "threshold": 7.5,
+    "answers_kept": 93.3,
+    "missing_detected": 100.0
+  },
+  "other": [
+    {
+      "threshold": 0.0,
+      "answers_kept": 100.0,
+      "missing_detected": 1.7
+    },
+    {
+      "threshold": 4.0,
+      "answers_kept": 100.0,
+      "missing_detected": 58.3
+    },
+    {
+      "threshold": 5.0,
+      "answers_kept": 98.3,
+      "missing_detected": 80.0
+    },
+    {
+      "threshold": 6.0,
+      "answers_kept": 96.7,
+      "missing_detected": 91.7
+    },
+    {
+      "threshold": 7.0,
+      "answers_kept": 95.0,
+      "missing_detected": 96.7
+    },
+    {
+      "threshold": 8.0,
+      "answers_kept": 93.3,
+      "missing_detected": 100.0
+    }
+  ],
+  "median_present": 10.46,
+  "median_absent": 3.92
+}
