@@ -122,7 +122,7 @@ This is the hardest test here and the weakest result. Many questions need a numb
 | Part | Result |
 | --- | --- |
 | Reference model, 2,000 GAP test examples | 90.6% of links right, 77.5% of references found |
-| Finished notes, 100 novels (LitBank) | 83.6% right, of 636 that could be checked. Notes marked 95% sure or more: 88.8%. |
+| Finished notes, 100 novels (LitBank) | 83.6% right, of 636 that could be checked. Notes marked 95% sure or more: 89.2%. |
 | Saying "I could not find this", threshold 6 | Keeps 100% (NQ) and 97% (SQuAD) of answerable questions. Notices 35% (NQ) and 92% (SQuAD) of unanswerable ones. 60 questions each. |
 | Question to passages | 0.6 s with the reranker, 0.02 s without |
 | Indexing | 15-page PDF in 7 s, 20,000 characters of text in 3 s |
