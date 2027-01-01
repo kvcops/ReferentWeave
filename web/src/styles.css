@@ -1,0 +1,135 @@
+@import "tailwindcss";
+@import "@fontsource-variable/instrument-sans";
+@import "@fontsource-variable/newsreader";
+
+/* Named after the loom: linen ground, ink, and five natural dyes for threads. */
+:root {
+  color-scheme: light;
+  --linen: #eef1f1;
+  --sheet: #ffffff;
+  --sunk: #e3e8e8;
+  --rule: #cdd5d5;
+  --ink: #14201f;
+  --soft: #50605f;
+  --dye: #26358c;
+  --on-dye: #ffffff;
+  --bad: #a3262a;
+  --good: #1c6b4a;
+  --t0: #26358c;
+  --t1: #a8324a;
+  --t2: #8a5a00;
+  --t3: #0f6f6a;
+  --t4: #7a3a94;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    color-scheme: dark;
+    --linen: #101616;
+    --sheet: #182020;
+    --sunk: #0b1010;
+    --rule: #2f3b3b;
+    --ink: #e6eceb;
+    --soft: #9fb0ae;
+    --dye: #a3b1ff;
+    --on-dye: #10163d;
+    --bad: #ff9d9a;
+    --good: #7fd6ae;
+    --t0: #a3b1ff;
+    --t1: #ff9fb0;
+    --t2: #f0bd5c;
+    --t3: #71d3cb;
+    --t4: #dba6f2;
+  }
+}
+
+@theme inline {
+  --font-sans: "Instrument Sans Variable", system-ui, sans-serif;
+  --font-read: "Newsreader Variable", Georgia, serif;
+  --color-linen: var(--linen);
+  --color-sheet: var(--sheet);
+  --color-sunk: var(--sunk);
+  --color-rule: var(--rule);
+  --color-ink: var(--ink);
+  --color-soft: var(--soft);
+  --color-dye: var(--dye);
+  --color-on-dye: var(--on-dye);
+  --color-bad: var(--bad);
+  --color-good: var(--good);
+}
+
+@layer base {
+  html,
+  body,
+  #root {
+    height: 100%;
+  }
+  body {
+    background: var(--linen);
+    color: var(--ink);
+    font-family: var(--font-sans);
+    font-size: 15px;
+    line-height: 1.5;
+  }
+  button:not(:disabled),
+  [role="button"] {
+    cursor: pointer;
+  }
+  :focus-visible {
+    outline: 2px solid var(--dye);
+    outline-offset: 2px;
+    border-radius: 3px;
+  }
+}
+
+.thread-0 {
+  --thread: var(--t0);
+}
+.thread-1 {
+  --thread: var(--t1);
+}
+.thread-2 {
+  --thread: var(--t2);
+}
+.thread-3 {
+  --thread: var(--t3);
+}
+.thread-4 {
+  --thread: var(--t4);
+}
+
+.ref {
+  color: var(--thread);
+  font-weight: 600;
+  text-decoration: underline 2px;
+  text-underline-offset: 3px;
+}
+.ant {
+  box-shadow: inset 0 -2px color-mix(in srgb, var(--thread) 45%, transparent);
+}
+.lit {
+  background: color-mix(in srgb, var(--thread) 20%, transparent);
+}
+.quote {
+  background: color-mix(in srgb, var(--t2) 24%, transparent);
+}
+
+/* Long documents: the browser skips layout of passages that are off screen. */
+.lazy {
+  content-visibility: auto;
+  contain-intrinsic-size: auto 220px;
+}
+
+.pull {
+  stroke-dasharray: 1;
+  stroke-dashoffset: 0;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .pull {
+    animation: pull 0.45s cubic-bezier(0.3, 0.7, 0.2, 1);
+  }
+  @keyframes pull {
+    from {
+      stroke-dashoffset: 1;
+    }
+  }
+}

@@ -1,41 +1,18 @@
-# Byte-compiled / optimized / DLL files
 __pycache__/
 *.py[cod]
-*$py.class
-
-# Virtual Environments
+.venv/
 .env
 .env.*
-.venv/
-env/
-venv/
-ENV/
-*.whl
-
-# Databases, Indexes & Runtime Data
+!.env.example
 data/
-*.tvim
-*.tq
-*.json
-*.log
-*.pdf
-temp/
-tmp/
-
-# Rust & Maturin build targets
-target/
-Cargo.lock
-
-# IDEs and System files
-.vscode/
-.idea/
-.DS_Store
-.pytest_cache/
-.ipynb_checkpoints/
-*.egg-info/
 dist/
 build/
-
-# Gemini cache directories
-.gemini/
-brain/
+*.egg-info/
+.pytest_cache/
+.ruff_cache/
+.hypothesis/
+node_modules/
+bench/cache/
+.DS_Store
+.idea/
+.vscode/
