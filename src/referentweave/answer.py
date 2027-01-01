@@ -15,7 +15,7 @@ from typing import Any
 from .encoders import Reranker
 from .llm import LLM
 from .search import Result, embed_text
-from .store import Store
+from .store import Store, query_words
 from .text import sentences
 
 log = logging.getLogger(__name__)
@@ -88,7 +88,10 @@ def extract(
             query, [embed_text(s["text"][a:b], s["crumbs"], s["notes"]) for s, a, b in spans]
         ).tolist()
     else:
-        scores = [-float(i) for i in range(len(spans))]
+        # No judge: share of question words in the sentence, then passage order.
+        asked = query_words(query)
+        have = [set(re.findall(r"\w+", s["text"][a:b].lower())) for s, a, b in spans]
+        scores = [sum(w in h for w in asked) / max(1, len(asked)) for h in have]
     # "It is used in three ways:" promises an answer but does not hold one.
     scores = [x - 2.0 * s["text"][a:b].endswith(":") for x, (s, a, b) in zip(scores, spans, strict=True)]
     order = sorted(range(len(spans)), key=lambda i: (-scores[i], i))

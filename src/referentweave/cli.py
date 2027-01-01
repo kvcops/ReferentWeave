@@ -60,8 +60,13 @@ def _ask(cfg, question: str, files: list[Path]) -> int:
                 time.sleep(0.1)
             if doc and doc["status"] != "ready":
                 print(f"{doc['name']}: {doc['error'] or doc['status']}", file=sys.stderr)
-        sources = build_sources(engine.store, engine.search(question, cfg.top_k, ids or None))
-        print(extract(question, sources, engine.reranker, cfg.min_score)["answer"])
+        result = engine.search(question, cfg.top_k, ids or None)
+        sources = build_sources(engine.store, result)
+        # Fusion scores have another scale. min_score only fits reranker scores.
+        judge = engine.reranker if result.counts.get("reranked") else None
+        for w in result.warnings:
+            print(w, file=sys.stderr)
+        print(extract(question, sources, judge, cfg.min_score)["answer"])
         for x in sources:
             page = f", page {x['page']}" if x["page"] else ""
             print(f"\n[{x['n']}] {x['doc_name']}{page}  score {x['score']}")

@@ -349,5 +349,153 @@
         ]
       }
     }
+  },
+  "rerank": {
+    "queries": 100,
+    "hard_queries": 50,
+    "plain; judge reads text": {
+      "other": {
+        "R@1": 74.0,
+        "R@3": 96.0,
+        "R@5": 96.0,
+        "R@10": 98.0,
+        "MRR@10": 84.7
+      },
+      "hard": {
+        "R@1": 20.0,
+        "R@3": 44.0,
+        "R@5": 68.0,
+        "R@10": 84.0,
+        "MRR@10": 38.5
+      },
+      "ms_per_query": 1045
+    },
+    "weave; judge reads notes after text": {
+      "other": {
+        "R@1": 74.0,
+        "R@3": 98.0,
+        "R@5": 98.0,
+        "R@10": 98.0,
+        "MRR@10": 85.0
+      },
+      "hard": {
+        "R@1": 26.0,
+        "R@3": 60.0,
+        "R@5": 74.0,
+        "R@10": 82.0,
+        "MRR@10": 44.7
+      },
+      "ms_per_query": 711
+    },
+    "title; judge reads title + text": {
+      "other": {
+        "R@1": 76.0,
+        "R@3": 94.0,
+        "R@5": 94.0,
+        "R@10": 98.0,
+        "MRR@10": 84.9
+      },
+      "hard": {
+        "R@1": 54.0,
+        "R@3": 86.0,
+        "R@5": 92.0,
+        "R@10": 92.0,
+        "MRR@10": 70.5
+      },
+      "ms_per_query": 633
+    },
+    "title + weave; judge reads raw text only": {
+      "other": {
+        "R@1": 74.0,
+        "R@3": 96.0,
+        "R@5": 98.0,
+        "R@10": 98.0,
+        "MRR@10": 84.7
+      },
+      "hard": {
+        "R@1": 24.0,
+        "R@3": 50.0,
+        "R@5": 70.0,
+        "R@10": 88.0,
+        "MRR@10": 41.9
+      },
+      "ms_per_query": 620
+    },
+    "title + weave; judge reads notes after text": {
+      "other": {
+        "R@1": 76.0,
+        "R@3": 96.0,
+        "R@5": 96.0,
+        "R@10": 98.0,
+        "MRR@10": 85.0
+      },
+      "hard": {
+        "R@1": 52.0,
+        "R@3": 86.0,
+        "R@5": 94.0,
+        "R@10": 94.0,
+        "MRR@10": 69.7
+      },
+      "ms_per_query": 690
+    },
+    "title + weave; judge reads notes before text": {
+      "other": {
+        "R@1": 72.0,
+        "R@3": 96.0,
+        "R@5": 96.0,
+        "R@10": 98.0,
+        "MRR@10": 83.6
+      },
+      "hard": {
+        "R@1": 56.0,
+        "R@3": 88.0,
+        "R@5": 92.0,
+        "R@10": 94.0,
+        "MRR@10": 72.2
+      },
+      "ms_per_query": 683
+    },
+    "hard_ci95: weave; judge reads notes after text vs plain; judge reads text": {
+      "R@1": [
+        -2.0,
+        14.1
+      ],
+      "R@3": [
+        6.0,
+        28.0
+      ],
+      "MRR@10": [
+        0.1,
+        13.3
+      ]
+    },
+    "hard_ci95: title + weave; judge reads notes after text vs title; judge reads title + text": {
+      "R@1": [
+        -10.0,
+        4.0
+      ],
+      "R@3": [
+        -6.0,
+        6.0
+      ],
+      "MRR@10": [
+        -5.2,
+        4.3
+      ]
+    },
+    "hard_ci95: title + weave; judge reads notes after text vs title + weave; judge reads raw text only": {
+      "R@1": [
+        14.0,
+        42.0
+      ],
+      "R@3": [
+        20.0,
+        52.0
+      ],
+      "MRR@10": [
+        16.6,
+        38.7
+      ]
+    }
   }
 }

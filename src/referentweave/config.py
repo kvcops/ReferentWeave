@@ -38,7 +38,7 @@ class Settings(BaseSettings):
     rerank_top: int = Field(24, ge=0, le=200)
     top_k: int = Field(5, ge=1, le=20)
     rrf_k: int = Field(60, ge=1)
-    min_score: float = 0.0  # reranker logit below which a passage is not evidence
+    min_score: float = 6.0  # reranker logit below which a passage is not evidence
 
     # Any OpenAI-compatible endpoint. Gemini is the default because the project began with it.
     llm_api_key: SecretStr | None = None

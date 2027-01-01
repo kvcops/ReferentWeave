@@ -123,7 +123,7 @@ def main() -> None:
     ap.add_argument("dataset", choices=["squad", "nq", "synthetic"])
     ap.add_argument("--queries", type=int, default=1500)
     ap.add_argument("--articles", type=int, default=300)
-    ap.add_argument("--rerank", type=int, default=0, help="also rerank this many queries")
+    ap.add_argument("--rerank", type=int, default=0, help="also rerank this many questions, half of them hard")
     ap.add_argument("--embed-model", default=Settings().embed_model)
     args = ap.parse_args()
     cfg = Settings()
@@ -205,14 +205,21 @@ def main() -> None:
 
     if args.rerank:
         rr = Reranker(cfg.rerank_model)
-        pick = np.random.default_rng(1).permutation(len(gold))[: args.rerank].tolist()
+        # Up to half of the budget goes to hard questions; a random sample has too few.
+        order = np.random.default_rng(1).permutation(len(gold)).tolist()
+        pick = [i for i in order if gap[i]][: args.rerank // 2]
+        pick += [i for i in order if not gap[i]][: args.rerank - len(pick)]
         report["rerank"] = {"queries": len(pick), "hard_queries": sum(gap[i] for i in pick)}
 
-        # Same candidates for the last three rows: what should the judge read?
+        judged: dict[str, list[dict[str, float]]] = {}
+
+        # The last three rows share their candidates: what should the judge read?
         def first(body: str, crumbs: str, note: str) -> str:
             return f"{crumbs}\n[{note}]\n{body}" if note else embed_text(body, crumbs, "")
 
         for label, sys_name, read in (
+            ("plain; judge reads text", "plain", embed_text),
+            ("weave; judge reads notes after text", "weave", embed_text),
             ("title; judge reads title + text", "title", embed_text),
             ("title + weave; judge reads raw text only", "title + weave", lambda b, c, n: b),
             ("title + weave; judge reads notes after text", "title + weave", embed_text),
@@ -224,11 +231,22 @@ def main() -> None:
                 texts = [read(lanes[c][0], lanes[c][2], lanes[c][3]) for c in cand]
                 s = rr.score(data.queries[i].text, texts)
                 rows.append(score([cand[j] for j in np.argsort(-s, kind="stable")], gold[i]))
+            judged[label] = rows
             report["rerank"][label] = {
-                "all": mean(rows), "hard": mean([r for r, i in zip(rows, pick, strict=True) if gap[i]]),
+                "other": mean([r for r, i in zip(rows, pick, strict=True) if not gap[i]]),
+                "hard": mean([r for r, i in zip(rows, pick, strict=True) if gap[i]]),
                 "ms_per_query": round(1000 * (time.perf_counter() - t) / len(pick)),
             }  # fmt: skip
             print(label, report["rerank"][label], flush=True)
+        for a, b in (
+            ("plain; judge reads text", "weave; judge reads notes after text"),
+            ("title; judge reads title + text", "title + weave; judge reads notes after text"),
+            ("title + weave; judge reads raw text only", "title + weave; judge reads notes after text"),
+        ):
+            pairs = [(x, y) for x, y, i in zip(judged[a], judged[b], pick, strict=True) if gap[i]]
+            ci = {m: paired_ci([x for x, _ in pairs], [y for _, y in pairs], m) for m in ("R@1", "R@3", "MRR@10")}
+            report["rerank"][f"hard_ci95: {b} vs {a}"] = ci
+            print(b, "vs", a, ci, flush=True)
 
     OUT.mkdir(exist_ok=True)
     (OUT / f"retrieval-{args.dataset}.json").write_text(json.dumps(report, indent=2) + "\n")

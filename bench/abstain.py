@@ -1,11 +1,12 @@
 """When should the system say "I could not find this"?
 
-Real SQuAD questions are asked twice: once with the right article in the library
+Real questions are asked twice: once with the right article in the library
 and once with that article removed. The best reranker score of each run shows how
 well one threshold separates "answerable" from "not in your documents". The
 threshold is chosen on one half of the questions and tested on the other half.
 
-    uv run python bench/abstain.py --queries 120
+    uv run python bench/abstain.py squad
+    uv run python bench/abstain.py nq
 """
 
 from __future__ import annotations
@@ -26,11 +27,13 @@ from referentweave.weave import notes, weave
 
 def main() -> None:
     ap = argparse.ArgumentParser()
+    ap.add_argument("dataset", choices=["squad", "nq"])
     ap.add_argument("--queries", type=int, default=120)
     ap.add_argument("--depth", type=int, default=12, help="candidates to rerank per run")
     args = ap.parse_args()
     cfg = Settings()
-    data = ds.squad(args.queries, seed=11)
+    data = ds.squad(args.queries, seed=11) if args.dataset == "squad" else ds.nq(300)
+    data.queries = data.queries[: args.queries]
     for d, c in zip(data.docs, clusters_for(data, cfg.coref_model)[0], strict=True):
         weave(d.text, d.chunks, c, cfg.min_confidence, cfg.max_links)
     lanes = [(d.text[c.start : c.end], d.title, notes(d.text, c)) for d in data.docs for c in d.chunks]
@@ -60,12 +63,12 @@ def main() -> None:
                 "missing_detected": round(100 * float((scores[half:, 1] < x).mean()), 1)}  # fmt: skip
 
     report = {
-        "test_questions": len(scores) - half, "chosen": at(t), "other": [at(x) for x in (0.0, 2.0, 4.0, 5.0, 6.0, 7.0)],
+        "test_questions": len(scores) - half, "chosen": at(t), "other": [at(x) for x in (0.0, 4.0, 5.0, 6.0, 7.0, 8.0)],
         "median_present": round(float(np.median(scores[:, 0])), 2),
         "median_absent": round(float(np.median(scores[:, 1])), 2),
     }  # fmt: skip
     print(json.dumps(report, indent=2))
-    (OUT / "abstain.json").write_text(json.dumps(report, indent=2) + "\n")
+    (OUT / f"abstain-{args.dataset}.json").write_text(json.dumps(report, indent=2) + "\n")
 
 
 if __name__ == "__main__":

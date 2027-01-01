@@ -358,11 +358,15 @@ class Store:
         return [found[i] for i in ids if i in found]
 
 
+def query_words(query: str) -> list[str]:
+    """Distinct lower-case words that carry meaning, or all words if none do."""
+    toks = list(dict.fromkeys(t.lower() for t in re.findall(r"\w+", query) if any(c.isalnum() for c in t)))
+    return ([t for t in toks if t not in _QUERY_STOP] or toks)[:64]
+
+
 def fts_query(query: str) -> str:
     """Safe FTS5 query: quoted words joined by OR. User syntax has no effect."""
-    toks = list(dict.fromkeys(t.lower() for t in re.findall(r"\w+", query) if any(c.isalnum() for c in t)))
-    keep = [t for t in toks if t not in _QUERY_STOP] or toks
-    return " OR ".join(f'"{t}"' for t in keep[:64])
+    return " OR ".join(f'"{t}"' for t in query_words(query))
 
 
-__all__ = ["ACTIVE", "Conflict", "Link", "Store", "fts_query"]
+__all__ = ["ACTIVE", "Conflict", "Link", "Store", "fts_query", "query_words"]
