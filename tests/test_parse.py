@@ -123,3 +123,31 @@ def test_html_drops_scripts_and_keeps_structure():
 
 def test_unclosed_head_does_not_swallow_the_page():
     assert "Hello" in parse("a.html", b"<head><p>Hello world</p>").text
+
+
+def test_titles_from_html_front_matter_and_underlined_headings():
+    assert parse("x.html", b"<html><head><title>Annual  Report &amp; Plan</title></head><p>Body text.</p>").title == (
+        "Annual Report & Plan"
+    )
+    p = parse("x.md", b'---\ntitle: "My Guide"\ntags: a\n---\n\nHello there.\n')
+    assert p.title == "My Guide"
+    assert [p.text[b.start : b.end] for b in p.blocks] == ["Hello there."]
+    p = parse("x.md", b"Big Title\n=========\n\nText.\n\nPart\n----\n\nMore.\n\nend\n\n---\n\nlast\n")
+    assert p.title == "Big Title"
+    assert [(b.kind, b.level) for b in p.blocks][:4] == [("heading", 1), ("text", 0), ("heading", 2), ("text", 0)]
+
+
+@pytest.mark.parametrize(
+    ("label", "title", "adds"),
+    [
+        ("3M 2018 10K", "3M COMPANY", True),
+        ("1810.04805", "BERT: Pre-training", False),
+        ("scan 001", "Lease", False),
+        ("bert pre training", "BERT: Pre-training", False),
+        ("a3f9c2e1-77b0-4c1d", "Lease", False),
+    ],
+)
+def test_file_name_joins_the_title_only_when_it_says_more(label, title, adds):
+    from referentweave.parse import _adds
+
+    assert _adds(label, title) is adds

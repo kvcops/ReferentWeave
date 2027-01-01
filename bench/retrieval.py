@@ -35,7 +35,7 @@ SINGLE = ", one vector"  # ablation: notes always in the vector, not averaged
 
 
 def clusters_for(data: ds.Dataset, model: str) -> tuple[list[list[list[Mention]]], float]:
-    key = hashlib.sha256((model + "".join(d.text for d in data.docs)).encode()).hexdigest()[:16]
+    key = hashlib.sha256(("v3" + model + "".join(d.text for d in data.docs)).encode()).hexdigest()[:16]
     path = ds.CACHE / f"coref-{key}.json"
     if not path.exists():
         m, out, took = CorefModel(model), [], 0.0
@@ -44,10 +44,12 @@ def clusters_for(data: ds.Dataset, model: str) -> tuple[list[list[list[Mention]]
             out += m.resolve_many([(d.text, [(c.start, c.end) for c in d.chunks]) for d in data.docs[i : i + 8]])
             took += time.perf_counter() - t
             print(f"  coref {min(i + 8, len(data.docs))}/{len(data.docs)}", flush=True)
-        rows = [[[(x.start, x.end, round(x.confidence, 4)) for x in c] for c in d] for d in out]
+        rows = [[[(x.start, x.end, round(x.confidence, 4), x.prev) for x in c] for c in d] for d in out]
         path.write_text(json.dumps({"seconds": took, "clusters": rows}))
     blob = json.loads(path.read_text())
-    return [[[Mention(*x) for x in c] for c in d] for d in blob["clusters"]], blob["seconds"]
+    return [
+        [[Mention(a, b, p, tuple(prev) if prev else None) for a, b, p, prev in c] for c in d] for d in blob["clusters"]
+    ], blob["seconds"]
 
 
 class Cached:

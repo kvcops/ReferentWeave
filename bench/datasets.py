@@ -6,6 +6,7 @@ import csv
 import json
 import random
 import re
+import tarfile
 import urllib.request
 import zipfile
 from collections import defaultdict
@@ -13,12 +14,17 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 from referentweave.chunk import chunk
+from referentweave.parse import markdown
 from referentweave.text import canonicalize
 from referentweave.types import Block, Chunk
 
 CACHE = Path(__file__).parent / "cache"
 SQUAD = "https://rajpurkar.github.io/SQuAD-explorer/dataset/dev-v1.1.json"
 NQ = "https://public.ukp.informatik.tu-darmstadt.de/thakur/BEIR/datasets/nq.zip"
+HF = "https://huggingface.co/datasets/"
+QASPER = "https://qasper-dataset.s3.us-west-2.amazonaws.com/qasper-train-dev-v0.3.tgz"
+CUAD = HF + "theatticusproject/cuad/resolve/main/CUAD_v1/CUAD_v1.json"
+LITBANK = HF + "coref-data/litbank_raw/resolve/main/split_{}/test-00000-of-00001.parquet"
 GAP = "https://raw.githubusercontent.com/google-research-datasets/gap-coreference/master/gap-{}.tsv"
 
 
@@ -42,8 +48,8 @@ class Dataset:
     queries: list[Query] = field(default_factory=list)
 
 
-def fetch(url: str) -> Path:
-    path = CACHE / url.rsplit("/", 1)[1]
+def fetch(url: str, name: str = "") -> Path:
+    path = CACHE / (name or url.rsplit("/", 1)[1])
     if not path.exists():
         CACHE.mkdir(parents=True, exist_ok=True)
         print(f"downloading {url}")
@@ -155,3 +161,81 @@ def gap(split: str) -> list[dict[str, str]]:
 def title_words(title: str) -> set[str]:
     stop = {"the", "a", "an", "of", "and", "in", "on", "for", "to", "s", "film", "series", "song", "season", "tv"}
     return {w for w in re.findall(r"\w+", title.lower()) if w not in stop}
+
+
+def qasper(n_docs: int, per_doc: int = 6, seed: int = 7) -> Dataset:
+    """Research papers. Questions by NLP readers, evidence paragraphs marked by annotators."""
+    with tarfile.open(fetch(QASPER)) as z:
+        f = z.extractfile("qasper-dev-v0.3.json")
+        assert f is not None
+        papers = list(json.load(f).values())
+    random.Random(seed).shuffle(papers)
+    docs, queries = [], []
+    for p in papers[:n_docs]:
+        parts, last = [], ()
+        for sec in p["full_text"]:
+            names = tuple(x.strip() for x in (sec["section_name"] or "").split(":::") if x.strip())
+            parts += [f"{'#' * min(6, i + 2)} {x}" for i, x in enumerate(names) if names[: i + 1] != last[: i + 1]]
+            last = names
+            parts += [x for x in sec["paragraphs"] if x.strip()]
+        doc = markdown("\n\n".join(parts))
+        chunks = chunk(doc.text, doc.blocks)
+        pool = []
+        for q in p["qas"]:
+            gold = set()
+            for a in q["answers"]:
+                for e in a["answer"]["evidence"]:
+                    probe = canonicalize(e)[:120]
+                    at = doc.text.find(probe) if len(probe) > 20 and not e.startswith("FLOAT SELECTED") else -1
+                    if at >= 0:
+                        end = at + len(canonicalize(e))
+                        gold |= {(len(docs), i) for i, c in enumerate(chunks) if c.start < end and at < c.end}
+            if gold:
+                pool.append(Query(q["question"].strip(), gold))
+        docs.append(Doc(p["title"], doc.text, chunks))
+        queries += pool[:per_doc]
+    return Dataset("QASPER (research papers)", docs, queries)
+
+
+def cuad(n_docs: int, per_doc: int = 6, seed: int = 7, max_chars: int = 90_000) -> Dataset:
+    """Commercial contracts filed with the SEC. Clauses marked by lawyers."""
+    data = json.loads(fetch(CUAD).read_text())["data"]
+    rng = random.Random(seed)
+    rng.shuffle(data)
+    docs, queries = [], []
+    for d in data:
+        raw = d["paragraphs"][0]
+        if not 8_000 < len(raw["context"]) < max_chars:
+            continue
+        doc = markdown(raw["context"], strict=False)
+        chunks = chunk(doc.text, doc.blocks)
+        pool = []
+        for q in raw["qas"]:
+            name = q["question"].split('"')[1]
+            if name in ("Document Name", "Parties"):
+                continue
+            gold = set()
+            for a in q["answers"]:
+                body = canonicalize(a["text"])
+                at = doc.text.find(body) if len(body) > 20 else -1
+                if at >= 0:
+                    gold |= {(len(docs), i) for i, c in enumerate(chunks) if c.start < at + len(body) and at < c.end}
+            if gold:
+                pool.append(Query(q["question"].split("Details:")[-1].strip() or name, gold))
+        rng.shuffle(pool)
+        docs.append(Doc(d["title"], doc.text, chunks))
+        queries += pool[:per_doc]
+        if len(docs) == n_docs:
+            break
+    return Dataset("CUAD (contracts)", docs, queries)
+
+
+def litbank(splits: int = 10) -> list[dict]:
+    """100 novels, about 2,000 words each, with human coreference chains. Needs pyarrow."""
+    import pyarrow.parquet as pq
+
+    out = []
+    for i in range(splits):
+        cols = ["doc_name", "sentences", "coref_chains", "original_text"]
+        out += pq.read_table(fetch(LITBANK.format(i), f"litbank-test-{i}.parquet"), columns=cols).to_pylist()
+    return out

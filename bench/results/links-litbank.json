@@ -1,0 +1,44 @@
+{
+  "novels": 100,
+  "notes": 780,
+  "scored": 636,
+  "right": 532,
+  "not labelled": 144,
+  "precision": 83.6,
+  "by_confidence": {
+    "0.7": {
+      "n": 61,
+      "right": 75.4
+    },
+    "0.75": {
+      "n": 48,
+      "right": 81.2
+    },
+    "0.8": {
+      "n": 60,
+      "right": 76.7
+    },
+    "0.85": {
+      "n": 34,
+      "right": 70.6
+    },
+    "0.9": {
+      "n": 71,
+      "right": 76.1
+    },
+    "0.95": {
+      "n": 362,
+      "right": 89.2
+    }
+  },
+  "by_reference": {
+    "phrase": {
+      "n": 182,
+      "right": 88.5
+    },
+    "pronoun": {
+      "n": 454,
+      "right": 81.7
+    }
+  }
+}

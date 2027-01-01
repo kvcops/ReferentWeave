@@ -141,13 +141,19 @@ class Store:
         return doc_id, True
 
     def move(self, doc_id: str, to: str, error: str | None = None) -> bool:
-        """Change state if the move is legal. False means the document is gone or moved on."""
+        """Change state if the move is legal. False means the document is gone or moved on.
+
+        A finished document that is being indexed again keeps its old index until the
+        new one is published. If that run is cancelled or fails, it is ready as before.
+        """
         sources = [s for s, targets in TRANSITIONS.items() if to in targets]
         with self._tx() as db:
             cur = db.execute(
-                f"UPDATE documents SET status=?, error=?, updated_at=?, progress=CASE WHEN ?='queued' THEN 0 "
-                f"ELSE progress END WHERE id=? AND status IN ({','.join('?' * len(sources))})",
-                (to, error, time.time(), to, doc_id, *sources),
+                "UPDATE documents SET "
+                "status=CASE WHEN ? IN ('failed','cancelled') AND chunks>0 THEN 'ready' ELSE ? END, "
+                "error=?, updated_at=?, progress=CASE WHEN ?='queued' THEN 0 ELSE progress END "
+                f"WHERE id=? AND status IN ({','.join('?' * len(sources))})",
+                (to, to, error, time.time(), to, doc_id, *sources),
             )
             return cur.rowcount == 1
 
@@ -198,6 +204,8 @@ class Store:
         timings: dict[str, float],
     ) -> tuple[list[int], list[int]]:
         """Swap in a finished index for one document. Returns (new ids, replaced ids)."""
+        if not np.isfinite(vectors).all():  # stored once, these would break every later start
+            raise ValueError("the embedding model returned invalid numbers")
         with self._tx() as db:
             row = db.execute("SELECT status FROM documents WHERE id=?", (doc_id,)).fetchone()
             if row is None or row["status"] != "indexing":
@@ -255,7 +263,7 @@ class Store:
             )
             # Vectors from another model would poison the search until they are rebuilt.
             stale = db.execute(
-                "SELECT id FROM documents WHERE status='queued' AND fingerprint IS NOT NULL AND fingerprint IS NOT ?",
+                "SELECT id FROM documents WHERE chunks>0 AND fingerprint IS NOT ?",
                 (fingerprint,),
             ).fetchall()
             for r in stale:
@@ -296,7 +304,8 @@ class Store:
         if not good:
             return [], np.empty((0, dim), np.float32)
         m = np.frombuffer(b"".join(r["vector"] for r in good), "<f2").reshape(-1, dim).astype(np.float32)
-        return [r["id"] for r in good], m
+        fine = np.isfinite(m).all(axis=1)
+        return [r["id"] for r, ok in zip(good, fine, strict=True) if ok], m[fine]
 
     def chunk_ids(self, doc_ids: Sequence[str]) -> np.ndarray:
         q = "SELECT id FROM chunks WHERE doc_id IN (SELECT value FROM json_each(?)) ORDER BY id"

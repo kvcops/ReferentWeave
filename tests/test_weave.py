@@ -1,5 +1,7 @@
 import re
 
+import pytest
+
 from referentweave.types import Chunk, Mention
 from referentweave.weave import notes, terms, weave
 
@@ -142,3 +144,195 @@ def test_same_notes_in_every_process():
         for i in range(6)
     }
     assert len(runs) == 1 and "It = " in runs.pop()
+
+
+@pytest.mark.parametrize(
+    ("source", "term", "full"),
+    [
+        ('made between Electric City Corp., a Delaware corporation ("Company") and', "Company", "Electric City Corp."),
+        (
+            'and Electric City of Illinois LLC ("Distributor") this 7th day',
+            "Distributor",
+            "Electric City of Illinois LLC",
+        ),
+        (
+            'Foo Inc. and Bar, Ltd., with offices at 1 Main St., Boulder, CO 80301 USA (the "Buyer")',
+            "Buyer",
+            "Bar, Ltd.",
+        ),
+        ('Kid Co. Ltd., a subsidiary of Parent Holdings Inc. (the "Vendor")', "Vendor", "Kid Co. Ltd."),
+        ('by Idan Maimon ("Maimon")', "Maimon", "Idan Maimon"),
+        ('THIS DISTRIBUTOR AGREEMENT (this "Agreement")', "Agreement", "DISTRIBUTOR AGREEMENT"),
+        ('beginning on March 11, 2015 (the "Effective Date")', "Effective Date", "March 11, 2015"),
+        ("the Office of Foreign Assets Control (OFAC)", "OFAC", "Office of Foreign Assets Control"),
+        ("each Statement(s) of Work (SOW)", "SOW", "Statement(s) of Work"),
+    ],
+)
+def test_definitions_found_in_real_contracts(source, term, full):
+    from referentweave.weave import _aliases
+
+    found = {source[x.ref_start : x.ref_end]: source[x.ant_start : x.ant_end] for x in _aliases(source)}
+    assert found == {term: full}
+
+
+@pytest.mark.parametrize(
+    "source",
+    [
+        'an office in Madrid, Spain ("Sponsor")',
+        'at 7377 E. Doubletree Ranch Road, Suite 270, Scottsdale, Arizona 85258 ("TDA")',
+        'organized in the State of Delaware (the "Company")',
+        'a New York Corporation ("Provider")',
+        'bought from Acme Inc., the shares listed below ("Shares")',
+        'Acme Inc. shall keep a bank account ("Reserve")',
+        'Force Majeure Event (the "Affected Party")',
+    ],
+)
+def test_unclear_definitions_are_left_alone(source):
+    from referentweave.weave import _aliases
+
+    assert _aliases(source) == []
+
+
+def test_italic_markers_around_a_name():
+    """Plain-text novels write italics as _Name_. This once crashed the whole document."""
+    text = "_Pequod_ sailed at noon.\n\nShe was old. _It_ leaked."
+    chunks = [Chunk(0, 24), Chunk(26, len(text))]
+    at = text.index("She")
+    for ship in (Mention(0, 8), Mention(1, 7)):
+        for c in chunks:
+            c.links = []
+        weave(text, chunks, [[ship, Mention(at, at + 3)]])
+        assert "Pequod" in notes(text, chunks[1])
+
+
+def _say(text, *parts):
+    """Mentions by text, each linked to the one before it in ``parts``; '^' starts a new chain."""
+    out, prev, pos = [], None, 0
+    for name, conf in parts:
+        at = text.index(name, pos)
+        pos = at + 1
+        out.append(Mention(at, at + len(name), conf, prev))
+        prev = (at, at + len(name))
+    return out
+
+
+def _two(text):
+    cut = text.index("\n\n")
+    return [Chunk(0, cut), Chunk(cut + 2, len(text))]
+
+
+def test_note_follows_the_link_path_not_the_most_popular_name():
+    """Two people glued into one cluster: each pronoun keeps the name it was linked to."""
+    text = "Jemima Pinkerton sat. Amelia Sedley came. Amelia Sedley left.\n\nShe herself was sad."
+    a, b = text.index("Jemima"), text.index("Amelia")
+    c2 = text.index("Amelia", b + 1)
+    she = text.index("She")
+    cluster = [
+        Mention(a, a + 16),
+        Mention(b, b + 13, 0.9, (a, a + 16)),
+        Mention(c2, c2 + 13, 0.9, (b, b + 13)),
+        Mention(she, she + 3, 0.95, (a, a + 16)),
+    ]
+    chunks = weave(text, _two(text), [cluster])
+    assert notes(text, chunks[1]) == "She = Jemima Pinkerton"
+
+
+def test_confidence_is_the_weakest_step_of_the_path():
+    text = "Charles Wilcox came. He sat. He ate.\n\nHe slept."
+    parts = [("Charles Wilcox", 1.0), ("He", 0.4), ("He", 0.99), ("He", 0.99)]
+    assert weave(text, _two(text), [_say(text, *parts)])[1].links == []
+    good = weave(text, _two(text), [_say(text, *[(n, max(c, 0.8)) for n, c in parts])])[1].links
+    assert [x.confidence for x in good] == [0.8]
+
+
+def test_no_guess_when_the_path_names_nothing():
+    text = "He came. Charles Wilcox came.\n\nHe slept."
+    he, name, last = 0, text.index("Charles"), text.rindex("He")
+    cluster = [Mention(he, 2), Mention(name, name + 14, 0.9, (he, 2)), Mention(last, last + 2, 0.9, (he, 2))]
+    assert weave(text, _two(text), [cluster])[1].links == []
+
+
+@pytest.mark.parametrize(
+    ("first", "ref"),
+    [
+        ("Aunt Polly", "his"),
+        ("Mr. Darcy", "She"),
+        ("Mrs. Bennet", "It"),
+        ("Miss Brooke", "Mr. Brooke"),
+        ("Mr. Woodhouse", "Mr. Weston"),
+        ("Someone else", "He"),
+        ("She became queen", "her"),
+    ],
+)
+def test_impossible_pairs_get_no_note(first, ref):
+    text = f"{first} arrived early.\n\n{ref} was there."
+    assert weave(text, _two(text), [_say(text, (first, 1.0), (ref, 0.99))])[1].links == []
+
+
+def test_titles_are_not_cut_off():
+    text = "Mr. Hilbery spoke.\n\nHe sat."
+    chunks = weave(text, _two(text), [_say(text, ("Mr. Hilbery", 1.0), ("He", 0.99))])
+    assert notes(text, chunks[1]) == "He = Mr. Hilbery"
+
+
+@pytest.mark.parametrize(
+    ("first", "ref", "note"),
+    [
+        ("3M Belgium", "3M", None),
+        ("3M Company", "3M", None),
+        ("3M Company", "3M Belgium", None),
+        ("the Seventh Circuit", "The Eighth Circuit court", None),
+        ("Phase 1 of Atlas", "Phase 2", None),
+        ("June 30, 2023 and December 31, 2022", "June 30", None),
+        ("3M's Annual Report", "3M", None),
+        ("June 30, 2023", "That day", "That day = June 30, 2023"),
+    ],
+)
+def test_near_names_are_different_things(first, ref, note):
+    text = f"Shares of 3M Company rose. Then {first} came up.\n\n{ref} was there."
+    a, b = text.index(f"Then {first}") + 5, text.rindex(ref)
+    cluster = [Mention(a, a + len(first), 1.0), Mention(b, b + len(ref), 0.99, (a, a + len(first)))]
+    assert (notes(text, weave(text, _two(text), [cluster])[1]) or None) == note
+
+
+def test_pronoun_stops_at_the_company_and_not_at_its_subsidiary():
+    text = "3M Company grew. 3M Belgium shrank. Later 3M hired.\n\nIts staff cheered."
+    a, b, c = text.index("3M Belgium"), text.index("3M hired"), text.index("Its")
+    cluster = [
+        Mention(a, a + 10, 1.0),
+        Mention(b, b + 2, 0.99, (a, a + 10)),
+        Mention(c, c + 3, 0.99, (b, b + 2)),
+    ]
+    assert notes(text, weave(text, _two(text), [cluster])[1]) == "Its = 3M"
+
+
+def test_a_statement_is_not_a_name():
+    text = "3M acquired Aearo Technologies in 2008.\n\nIts sales rose."
+    a = text.index("Its")
+    got = weave(text, _two(text), [[Mention(0, 30, 1.0), Mention(a, a + 3, 0.99, (0, 30))]])[1]
+    assert notes(text, got) == "Its = 3M"
+
+
+@pytest.mark.parametrize(
+    ("before", "name", "full"),
+    [
+        ("The Quarterly Report of 3M Company", "Company", "3M Company"),
+        ("Suits name 3M, E.I. DuPont De Nemours and Co.", "DuPont", "E.I. DuPont De Nemours and Co."),
+    ],
+)
+def test_definition_leaves_out_what_stands_before_the_name(before, name, full):
+    text = f'{before} ("{name}") is here.\n\nThe {name} grew.'
+    assert notes(text, weave(text, _two(text), [])[1]) == f"{name} = {full}"
+
+
+@pytest.mark.parametrize(
+    ("full", "short"),
+    [
+        ("research, development and related expenses", "R&D"),
+        ("Selling, general and administrative expenses", "SG&A"),
+        ("property, plant and equipment", "PP&E"),
+    ],
+)
+def test_accounting_acronyms(full, short):
+    text = f"We book {full} ({short}) yearly.\n\nThe {short} rose."
+    assert notes(text, weave(text, _two(text), [])[1]) == f"{short} = {full}"

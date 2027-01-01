@@ -55,7 +55,10 @@ class Engine:
         self.version = 0  # grows on every visible change; the event stream watches it
         self._queue: queue.Queue[str | None] = queue.Queue()
         self._stop = threading.Event()
-        self._cancel: set[str] = set()
+        # The run in progress and its own stop signal. Cancel reaches this run only, so a
+        # retry that follows at once starts clean. The state itself lives in the database.
+        self._run: tuple[str, threading.Event] = ("", threading.Event())
+        self._run_lock = threading.Lock()
         self._index_lock = threading.Lock()  # database commit and in-memory index move together
         self._thread: threading.Thread | None = None
         self._ready = threading.Event()
@@ -138,7 +141,6 @@ class Engine:
             raise Busy("Too many documents are waiting. Try again in a moment.")
         doc_id, created = self.store.create(name, hashlib.sha256(data).hexdigest(), data)
         if created:
-            self._cancel.discard(doc_id)
             # While models load, _load() picks up everything that is queued.
             if self._ready.is_set():
                 self._queue.put(doc_id)
@@ -148,7 +150,6 @@ class Engine:
     def retry(self, doc_id: str) -> None:
         if self.store.document(doc_id) is None:
             raise KeyError(doc_id)
-        self._cancel.discard(doc_id)
         if not self.store.move(doc_id, "queued"):
             raise Conflict("This document is already being processed.")
         if self._ready.is_set():
@@ -156,13 +157,12 @@ class Engine:
         self._touch()
 
     def cancel(self, doc_id: str) -> None:
-        doc = self.store.document(doc_id)
-        if doc is None:
+        if self.store.document(doc_id) is None:
             raise KeyError(doc_id)
-        self._cancel.add(doc_id)
-        if not self.store.move(doc_id, "cancelled"):
-            self._cancel.discard(doc_id)
-            raise Conflict("Only a waiting or running document can be cancelled.")
+        with self._run_lock:
+            if not self.store.move(doc_id, "cancelled"):
+                raise Conflict("Only a waiting or running document can be cancelled.")
+            self._halt(doc_id)
         self._touch()
 
     def delete(self, doc_id: str) -> None:
@@ -170,7 +170,8 @@ class Engine:
             ids = self.store.delete(doc_id)
             if ids is None:
                 raise KeyError(doc_id)
-            self._cancel.add(doc_id)
+            with self._run_lock:
+                self._halt(doc_id)
             if self.index is not None:
                 self.index.remove(ids)
         self._touch()
@@ -182,9 +183,21 @@ class Engine:
 
     # ----------------------------------------------------------------- worker
 
+    def _halt(self, doc_id: str) -> None:
+        running, stop = self._run
+        if running == doc_id:
+            stop.set()
+
     def _check(self, doc_id: str) -> None:
-        if self._stop.is_set() or doc_id in self._cancel:
+        running, stop = self._run
+        if self._stop.is_set() or running != doc_id or stop.is_set():
             raise _Stopped
+
+    def _fail(self, doc_id: str, message: str) -> None:
+        """Record a failure, unless this run was cancelled and a new one may be waiting."""
+        with self._run_lock:
+            if not self._run[1].is_set():
+                self.store.move(doc_id, "failed", message)
 
     def _enter(self, doc_id: str, state: str) -> None:
         self._check(doc_id)
@@ -193,6 +206,8 @@ class Engine:
         self._touch()
 
     def _process(self, doc_id: str) -> None:
+        with self._run_lock:
+            self._run = (doc_id, threading.Event())
         timings: dict[str, float] = {}
         last = [0.0]
 
@@ -258,10 +273,10 @@ class Engine:
         except (_Stopped, Conflict):
             log.info("document %s stopped", doc_id)
         except (ParseError, LLMError) as e:
-            self.store.move(doc_id, "failed", str(e))
+            self._fail(doc_id, str(e))
         except Exception as e:
             log.exception("document %s failed", doc_id)
-            self.store.move(doc_id, "failed", f"Unexpected error ({type(e).__name__}). See the server log.")
+            self._fail(doc_id, f"Unexpected error ({type(e).__name__}). See the server log.")
         finally:
             self._touch()
 

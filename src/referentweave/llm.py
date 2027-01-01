@@ -129,7 +129,11 @@ class LLMResolver:
                 groups.setdefault(ant, {ant: 1.0}).setdefault(ref, p)
             if on_progress:
                 on_progress(done / len(begins))
-        return [[Mention(a, b, p) for (a, b), p in sorted(g.items())] for g in groups.values() if len(g) > 1]
+        return [
+            [Mention(*ref, p, None if ref == ant else ant) for ref, p in sorted(g.items())]
+            for ant, g in groups.items()
+            if len(g) > 1
+        ]
 
     @staticmethod
     def _verify(text: str, sents: list[tuple[int, int]], raw: str):

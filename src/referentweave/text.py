@@ -18,10 +18,11 @@ _SURROGATE = re.compile(r"[\ud800-\udfff]")
 _WORD = re.compile(
     r"(?:[A-Za-z]\.){2,}"
     r"|(?:Mr|Mrs|Ms|Dr|Prof|Inc|Ltd|Co|Corp|Jr|Sr|St|vs|No)\.(?=\s)"
+    r"|\d+(?:(?-i:[A-Z])[A-Za-z0-9]*|st|nd|rd|th|s)\b"  # 3M, 10K, 7th, 1990s
     r"|\d+(?:[.,]\d+)*"
     r"|[^\W\d_]+(?=n['\u2019]t\b)|n['\u2019]t\b"
     r"|['\u2019](?:s|re|ve|ll|d|m)\b"
-    r"|\w+|[^\w\s]",
+    r"|[^\W_]+(?:_+[^\W_]+)*|[^\w\s]|_",  # "_Pequod_" is an italic name, snake_case is one word
     re.IGNORECASE,
 )
 

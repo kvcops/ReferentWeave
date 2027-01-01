@@ -34,6 +34,7 @@ class Mention:
     start: int
     end: int
     confidence: float = 1.0  # probability that this mention belongs to its cluster
+    prev: tuple[int, int] | None = None  # the earlier mention it was linked to
 
 
 @dataclass(slots=True, frozen=True)

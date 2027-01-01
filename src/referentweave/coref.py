@@ -272,15 +272,18 @@ class CorefModel:
         out = []
         for members in groups.values():
             members.sort()
-            seen: dict[tuple[int, int], float] = {}
+            seen: dict[tuple[int, int], tuple[float, tuple[int, int] | None]] = {}
             for pos, m in enumerate(members):
                 # Mass on any earlier member of the same cluster. The first
                 # mention opens the cluster, so it has nothing to doubt.
                 p = float(prob[m, members[:pos]].sum()) if pos else 1.0
                 key = (spans[s_l[m]][0], spans[e_l[m]][1])
-                seen[key] = max(seen.get(key, 0.0), p)
+                up = best_l[m] if pos and best_l[m] < m else None
+                prev = (spans[s_l[up]][0], spans[e_l[up]][1]) if up is not None else None
+                if key not in seen or p > seen[key][0]:
+                    seen[key] = (p, prev if prev != key else None)
             if len(seen) > 1:
-                out.append([Mention(a, b, c) for (a, b), c in seen.items()])
+                out.append([Mention(a, b, c, prev) for (a, b), (c, prev) in seen.items()])
         return out
 
 
@@ -300,13 +303,16 @@ def _merge(clusters: list[Cluster]) -> list[Cluster]:
             j = owner.setdefault((m.start, m.end), i)
             if j != i:
                 parent[root(i)] = root(j)
-    joined: dict[int, dict[tuple[int, int], float]] = {}
+    joined: dict[int, dict[tuple[int, int], Mention]] = {}
     for i, c in enumerate(clusters):
         bucket = joined.setdefault(root(i), {})
         for m in c:
             key = (m.start, m.end)
-            # A window's first mention always scores 1.0; prefer the window that had evidence.
-            bucket[key] = min(bucket.get(key, 1.0), m.confidence)
-    out = [[Mention(a, b, p) for (a, b), p in sorted(b_.items())] for b_ in joined.values()]
+            # A window's first mention scores 1.0 because nothing stands before it. Prefer the
+            # window that linked it to something; of two such, the earlier one saw more text.
+            have = bucket.get(key)
+            if have is None or (have.prev is None and (m.prev is not None or m.confidence < have.confidence)):
+                bucket[key] = m
+    out = [[m for _, m in sorted(b.items())] for b in joined.values()]
     out.sort(key=lambda c: c[0].start)
     return out
