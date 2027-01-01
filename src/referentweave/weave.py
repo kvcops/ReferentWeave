@@ -647,7 +647,9 @@ def breadcrumb(text: str, chunk: Chunk, title: str = "") -> str:
     own = text[chunk.start : chunk.end]
     parts = [_squash(text[a:b].split("\n")[0]).strip("# ") for a, b in chunk.headings]
     parts = [p for p in parts if p and p not in own]
-    if title and title not in parts[:1]:
+    if parts and parts[0] in title:
+        del parts[0]
+    if title:
         parts.insert(0, title)
     return " > ".join(parts)
 

@@ -7,7 +7,7 @@
   "queries": 60,
   "hard_queries": 54,
   "embed_model": "ibm-granite/granite-embedding-small-english-r2",
-  "coref_chars_per_second": 16136,
+  "coref_chars_per_second": 18264,
   "systems": {
     "plain": {
       "dense": {

@@ -151,3 +151,15 @@ def test_file_name_joins_the_title_only_when_it_says_more(label, title, adds):
     from referentweave.parse import _adds
 
     assert _adds(label, title) is adds
+
+
+@pytest.mark.parametrize(
+    ("name", "data", "title"),
+    [
+        ("a.html", "<title>Write-Ahead Logging</title><h1>1. Overview</h1><p>x y</p>", "Write-Ahead Logging"),
+        ("a.html", "<title>Untitled</title><h1>Lease</h1><p>x y</p>", "Lease"),
+        ("2.txt", "The Project\n\nTitle: Pride and Prejudice\n\nAuthor: J\n", "Pride and Prejudice"),
+    ],
+)
+def test_the_most_telling_title_wins(name, data, title):
+    assert parse(name, data.encode()).title == title

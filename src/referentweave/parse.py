@@ -43,10 +43,15 @@ def parse(name: str, data: bytes, max_pages: int = 2000) -> Parsed:
         raw = _decode(data)
         if ext in (".html", ".htm"):
             parsed = markdown(_html_to_markdown(raw))
-            if not parsed.title and (t := re.search(r"(?is)<title[^>]*>(.*?)</title>", raw[:100_000])):
-                parsed.title = canonicalize(" ".join(html.unescape(t.group(1)).split()))[:200]
+            # The page's own title comes first: the top heading is often the site or a menu.
+            if t := re.search(r"(?is)<title[^>]*>(.*?)</title>", raw[:100_000]):
+                own = canonicalize(" ".join(html.unescape(t.group(1)).split()))[:200]
+                if not parsed.title or (len(own) > 3 and own.lower() not in _NO_TITLE):
+                    parsed.title = own
         else:
             parsed = markdown(raw, strict=ext != ".txt")
+            if not parsed.title and (t := re.search(r"(?m)^(?:Title|Subject):[ \t]+(\S.{2,200})$", parsed.text[:3000])):
+                parsed.title = t.group(1).strip()
     if not any(c.isalnum() for c in parsed.text):
         raise ParseError("No readable text was found in this file.")
     label = re.sub(r"[_\s]+", " ", PurePath(name).stem).strip()[:200]
@@ -83,6 +88,7 @@ _HEADING = re.compile(r"(#{1,6})[ \t]+(\S.*)")
 _FENCE = re.compile(r"[ \t]*(`{3,}|~{3,})")
 _UNDERLINE = re.compile(r"[ \t]{0,3}(=+|-{2,})[ \t]*$")
 _FRONT = re.compile(r"\A---[ \t]*\n(.{0,4000}?)\n(?:---|\.\.\.)[ \t]*(?:\n|\Z)", re.DOTALL)
+_NO_TITLE = frozenset("home index untitled document page welcome main".split()) | {"untitled document", "home page"}
 _LIST = re.compile(r"[ \t]*(?:[-*+\u2022]|\d{1,3}[.)])[ \t]+\S")
 _TABLE = re.compile(r"[ \t]*\|.*\|[ \t]*$")
 
