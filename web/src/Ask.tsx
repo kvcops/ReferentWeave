@@ -2,7 +2,7 @@ import { ArrowUp, ChevronDown, Square } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { ask } from "./api";
 import { PassageText } from "./Passage";
-import { citations, type Mark, threadOf } from "./segments";
+import { type Mark, type Piece, pieces, threadOf } from "./segments";
 import { Thread } from "./thread";
 import type { Done, Found, Source, Status } from "./types";
 
@@ -198,11 +198,11 @@ interface TurnProps {
 
 function TurnView({ turn, onShow, onRetry, busy }: TurnProps) {
   const sources = turn.found?.sources ?? [];
-  const answer = turn.done?.answer ?? turn.draft;
+  const answer = pieces(turn.done, turn.draft);
   const waiting = !turn.done && !turn.error;
-  const show = (n: number) => {
+  const show = (n: number, at?: Piece["at"]) => {
     const s = sources.find((x) => x.n === n);
-    const q = turn.done?.quotes.find((x) => x.n === n);
+    const q = at ?? turn.done?.quotes.find((x) => x.n === n);
     if (s) onShow(s.doc_id, q?.start ?? s.start, q?.end ?? s.end);
   };
   const warnings = [...(turn.found?.warnings ?? []), ...(turn.done?.warnings ?? [])];
@@ -211,15 +211,15 @@ function TurnView({ turn, onShow, onRetry, busy }: TurnProps) {
     <>
       <h2 className="text-2xl leading-snug font-semibold text-balance break-words">{turn.query}</h2>
       <div aria-live="polite" aria-busy={waiting} className="mt-4">
-        {answer ? (
+        {answer.length ? (
           <p className="font-read text-[1.2rem] leading-relaxed whitespace-pre-wrap break-words">
-            {citations(answer).map((p, i) =>
+            {answer.map((p, i) =>
               p.cite ? (
                 <button
                   // biome-ignore lint/suspicious/noArrayIndexKey: pieces have no identity of their own
                   key={i}
                   type="button"
-                  onClick={() => show(p.cite as number)}
+                  onClick={() => show(p.cite as number, p.at)}
                   aria-label={`Open source ${p.cite}`}
                   className="mx-0.5 rounded bg-dye px-1.5 align-[0.12em] font-sans text-xs font-semibold text-on-dye"
                 >

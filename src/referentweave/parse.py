@@ -221,7 +221,8 @@ def _html_to_markdown(raw: str) -> str:
     p = _Html()
     p.feed(raw)
     p.close()
-    return "\n".join(line.strip() if not line.startswith("    ") else line for line in "".join(p.out).split("\n"))
+    lines = [x for x in "".join(p.out).split("\n") if x.strip() not in ("-", "#", "##", "###", "####")]
+    return "\n".join(line.strip() if not line.startswith("    ") else line for line in lines)
 
 
 # ----------------------------------------------------------------------- PDF

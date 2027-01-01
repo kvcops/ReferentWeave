@@ -431,6 +431,8 @@ def weave(
 
     found: dict[int, list[Link]] = {}
     pronoun_of: dict[tuple[int, int], tuple[int, int, float]] = {}
+    aliases = _aliases(text)
+    defined = {text[x.ref_start : x.ref_end].lower() for x in aliases if x.confidence == 1.0}
     for cluster in clusters:
         entities = _entities(text, cluster, namer, min_confidence)
         table = {(m.start, m.end): m for m in cluster}
@@ -446,6 +448,8 @@ def weave(
                 continue
             if kind == "name" and _is_date(text, m):
                 continue  # "June 30" says what it says
+            if kind == "name" and _content(text, m.start, m.end) <= defined:
+                continue  # the author wrote down what "SM" means, so the model has no say
             if linked:
                 hit = _follow(text, m, kind, table, entities, namer)
             else:
@@ -467,7 +471,7 @@ def weave(
                 m, _, e, sure = min(usable, key=lambda u: (u[1] != "pronoun", u[0].start))
                 found.setdefault(i, []).append(Link(m.start, m.end, e.start, e.end, sure))
 
-    for link in _aliases(text):
+    for link in aliases:
         short = text[link.ref_start : link.ref_end]
         full = _content(text, link.ant_start, link.ant_end)
         for m in re.finditer(rf"(?<!\w){re.escape(short)}(?!\w)", text):

@@ -10,6 +10,8 @@ import re
 import unicodedata
 
 _ZERO_WIDTH = dict.fromkeys(map(ord, "\u200b\u200c\u200d\u2060\ufeff\u00ad"), None)
+# Bullets from symbol fonts arrive as private characters.
+_BULLETS = dict.fromkeys(map(ord, "\uf0b7\uf0a7\uf0d8\uf0fc\uf06e\uf071\uf0a8"), "\u2022")
 _CONTROL = re.compile(r"[\x00-\x08\x0e-\x1f\x7f]")
 _SURROGATE = re.compile(r"[\ud800-\udfff]")
 
@@ -39,7 +41,7 @@ _SENT_END = re.compile(
 def canonicalize(raw: str) -> str:
     """Make one stable string. Runs once, before any offset is taken."""
     s = _SURROGATE.sub("\ufffd", raw)
-    s = unicodedata.normalize("NFC", s).translate(_ZERO_WIDTH)
+    s = unicodedata.normalize("NFC", s).translate(_ZERO_WIDTH).translate(_BULLETS)
     s = s.replace("\r\n", "\n").replace("\r", "\n").replace("\x0b", "\n").replace("\x0c", "\n")
     s = s.replace("\u00a0", " ").replace("\u2028", "\n").replace("\u2029", "\n\n")
     s = _CONTROL.sub("", s)

@@ -204,3 +204,11 @@ def test_llm_resolver_bad_json_and_retries():
     with pytest.raises(LLMError, match="not reachable"):
         resolver("{}", [500] * 9).resolve("A b.")
     assert resolver("{}").resolve("") == []
+
+
+def test_footnotes_in_a_source_cannot_pass_for_our_citations():
+    from referentweave.answer import messages
+
+    s = {"n": 1, "doc_name": "a", "page": None, "text": "Oxygen leaked.[2][168]", "bridges": [], "links": []}
+    sent = messages("Why?", [s])[1]["content"]
+    assert "[2]" not in sent and "(footnote 168)" in sent

@@ -336,3 +336,10 @@ def test_definition_leaves_out_what_stands_before_the_name(before, name, full):
 def test_accounting_acronyms(full, short):
     text = f"We book {full} ({short}) yearly.\n\nThe {short} rose."
     assert notes(text, weave(text, _two(text), [])[1]) == f"{short} = {full}"
+
+
+def test_the_authors_definition_beats_the_model():
+    text = "The service module (SM) and the Apollo Lunar Module flew.\n\nThe SM's tank broke."
+    a, b = text.index("the Apollo"), text.index("The SM's")
+    chunks = weave(text, _two(text), [[Mention(a, a + 23, 1.0), Mention(b, b + 8, 1.0, (a, a + 23))]])
+    assert notes(text, chunks[1]) == "SM = service module"

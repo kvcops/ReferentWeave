@@ -1,4 +1,4 @@
-import type { Link } from "./types";
+import type { Done, Link } from "./types";
 
 export interface Mark {
   start: number;
@@ -61,7 +61,16 @@ export const THREADS = 5;
 /** The same antecedent always gets the same thread colour. */
 export const threadOf = (link: Link) => (Math.imul(link.ant_start + 1, 2654435761) >>> 0) % THREADS;
 
-export type Piece = { text: string; cite?: number };
+export type Piece = { text: string; cite?: number; at?: { start: number; end: number } };
+
+/** Quotes keep their own "[168]" footnotes as text. Only our own numbers become links. */
+export function pieces(done: Done | null, draft: string): Piece[] {
+  if (done?.mode !== "quotes") return citations(done?.answer ?? draft);
+  return done.quotes.flatMap((q, i) => [
+    { text: `${i ? " " : ""}${q.text} ` },
+    { text: `[${q.n}]`, cite: q.n, at: { start: q.start, end: q.end } },
+  ]);
+}
 
 /** Split "fact [1][2]." into text and citation pieces. */
 export function citations(answer: string): Piece[] {

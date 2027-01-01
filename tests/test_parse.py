@@ -163,3 +163,8 @@ def test_file_name_joins_the_title_only_when_it_says_more(label, title, adds):
 )
 def test_the_most_telling_title_wins(name, data, title):
     assert parse(name, data.encode()).title == title
+
+
+def test_symbol_font_bullets_and_empty_list_items():
+    p = parse("a.html", "<ul><li></li><li>\uf0b7 Revenue rose</li><li> </li></ul><h2></h2>".encode())
+    assert p.text.split("\n")[-1].endswith("\u2022 Revenue rose") and "-\n" not in p.text

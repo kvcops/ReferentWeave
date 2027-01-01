@@ -105,12 +105,17 @@ def extract(
     return {"answer": " ".join(f"{q['text']} [{q['n']}]" for q in quotes), "quotes": quotes, "found": True}
 
 
+def _plain(text: str) -> str:
+    """Footnote marks such as [12] in a source would look like our own passage numbers."""
+    return re.sub(r"\[(\d+)\]", r"(footnote \1)", text)
+
+
 def messages(query: str, sources: Sequence[dict[str, Any]]) -> list[dict[str, str]]:
     parts = []
     for s in sources:
-        block = f"[{s['n']}] {s['doc_name']}" + (f", page {s['page']}" if s["page"] else "") + f"\n{s['text']}"
+        block = f"[{s['n']}] {s['doc_name']}" + (f", page {s['page']}" if s["page"] else "") + f"\n{_plain(s['text'])}"
         for b in s["bridges"]:
-            block += f'\nReferenced text for "{b["ref"]}": {b["text"]}'
+            block += f'\nReferenced text for "{b["ref"]}": {_plain(b["text"])}'
         for x in s["links"]:
             if x["kind"] == "table_header":
                 block += f"\nTable columns: {x['ant']}"

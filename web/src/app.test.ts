@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { readEvents } from "./api";
-import { citations, type Mark, offsetTable, segment } from "./segments";
+import { citations, type Mark, offsetTable, pieces, segment } from "./segments";
 import type { Link } from "./types";
 
 const stream = (...parts: Uint8Array[]) =>
@@ -57,6 +57,19 @@ describe("segment", () => {
     expect(segment("", 0, [mark(0, 0)])).toEqual([]);
     expect(segment("a", 0, [mark(0, 0)])).toHaveLength(1);
   });
+});
+
+it("does not turn footnotes of a quoted text into citations", () => {
+  const quotes = [
+    { n: 2, start: 5, end: 9, text: "Oxygen leaked.[1][169]" },
+    { n: 2, start: 20, end: 30, text: "It burned." },
+  ];
+  const got = pieces({ answer: "", mode: "quotes", cited: [2], quotes, warnings: [] }, "");
+  expect(got.filter((p) => p.cite).map((p) => [p.cite, p.at?.start])).toEqual([
+    [2, 5],
+    [2, 20],
+  ]);
+  expect(got[0]?.text).toBe("Oxygen leaked.[1][169] ");
 });
 
 it("finds citations", () => {
